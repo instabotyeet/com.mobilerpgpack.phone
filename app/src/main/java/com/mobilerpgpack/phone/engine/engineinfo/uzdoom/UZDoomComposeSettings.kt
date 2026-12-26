@@ -32,7 +32,7 @@ import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.koin.core.qualifier.named
-
+import com.mobilerpgpack.phone.engine.engineinfo.uzdoom.DrawUZDoomIwadLibrary
 class UZDoomComposeSettings : IEngineUIController, KoinComponent {
 
     @Composable
@@ -53,13 +53,7 @@ class UZDoomComposeSettings : IEngineUIController, KoinComponent {
 
         DrawHorizontalDivider()
 
-        RequestPath(
-            stringResource(R.string.path_to_uzdoom_wad_file),
-            preferencesStorage.pathToUZDoomIWadFile,
-            preferencesStorage.pathToUZDoomIWadFilePrefsKey,
-            RequestPathMode.File,
-            requiredFileExtensions = zDoomEngineInfo.requiredResourceExtensions
-        )
+        DrawUZDoomIwadLibrary(preferencesStorage)
 
         DrawHorizontalDivider()
 
