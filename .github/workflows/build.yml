@@ -8,6 +8,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    env:
+      CCACHE_DIR: /home/runner/.ccache
     steps:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
@@ -50,16 +52,27 @@ jobs:
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "ndk;30.0.16248370" "cmake;4.1.2" "build-tools;37.0.0"
 
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ccache
-          key: ccache-${{ github.run_id }}
-          restore-keys: ccache-
+          path: |
+            ~/.ccache
+            ~/.gradle/caches/build-cache-1
+          key: build-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: build-
 
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleFdroidRelease --stacktrace
+          ./gradlew :app:assembleFdroidRelease --build-cache --stacktrace
+
+      # saved after a failed build too, so the next run does not start from zero
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            ~/.ccache
+            ~/.gradle/caches/build-cache-1
+          key: build-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-artifact@v4
         with:
