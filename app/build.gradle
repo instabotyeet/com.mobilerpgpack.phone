@@ -209,42 +209,6 @@ android {
     ndkVersion versions.ndk_version
 }
 
-// PREY's runtime packs come from a Git LFS submodule (assets/game_files/openpr06, gitlab openpreydatafiles). A
-// checkout made with `git lfs install --skip-smudge` holds small pointer files there instead, which would go into the
-// APK and which the engine refuses (it checks every pack's MD5): fetch the packs before the assets are merged.
-tasks.register('openPR06LfsPull') {
-    def dataDir = file("src/main/assets/game_files/openpr06")
-    doLast {
-        def lfsPointers = {
-            def found = []
-            if (dataDir.isDirectory()) {
-                dataDir.eachFileRecurse { f ->
-                    if (f.isFile() && f.name.endsWith('.pk4') && f.length() < 1024 &&
-                            f.getText('UTF-8').startsWith('version https://git-lfs.github.com/spec/')) {
-                        found.add(f)
-                    }
-                }
-            }
-            return found
-        }
-        def basepr = new File(dataDir, "basepr")
-        if (!basepr.isDirectory()) {
-            throw new GradleException("PREY runtime data is missing: run " +
-                    "`git submodule update --init app/src/main/assets/game_files/openpr06`")
-        }
-        if (lfsPointers().isEmpty()) {
-            return
-        }
-        def process = new ProcessBuilder('git', 'lfs', 'pull').directory(dataDir).redirectErrorStream(true).start()
-        def output = process.inputStream.getText('UTF-8')
-        if (process.waitFor() != 0 || !lfsPointers().isEmpty()) {
-            throw new GradleException("`git lfs pull` in ${dataDir} did not fetch the PREY packs:\n${output}")
-        }
-    }
-}
-
-preBuild.dependsOn 'openPR06LfsPull'
-
 preBuild.dependsOn ':third_party:fluidsynth:build',':machine_translator:CTranslate2Proxy:build',
         ':machine_translator:Translator:build',
         ':third_party:openal:build', ':third_party:sdl2-mixer:build',':third_party:sdl2-ttf:build',
@@ -253,7 +217,7 @@ preBuild.dependsOn ':third_party:fluidsynth:build',':machine_translator:CTransla
         ':third_party:fmod:build',':third_party:legacy_gl4es:build',
         ':third_party:freetype:build',':third_party:zmusic:build',':third_party:bullet:build',
         ':third_party:libjpegturbo:build',':third_party:bzip2:build',':third_party:ode:build',
-        ':third_party:yquake2:build',':third_party:sdl2-image:build',
+        ':third_party:sdl2-image:build',
         ':third_party:glbinding:build',':third_party:glob:build',':third_party:ogg:build',
         ':third_party:angle:build',':third_party:openssl:build',':third_party:sdl2-compat:build',
         ':third_party:enet:build'
@@ -280,7 +244,6 @@ dependencies {
     implementation (project(":third_party:bzip2"))
     implementation (project(":third_party:ode"))
     implementation (project(":third_party:enet"))
-    implementation (project(":third_party:yquake2"))
     implementation (project(":third_party:sdl2-image"))
     implementation (project(":third_party:glbinding"))
     implementation (project(":third_party:glob"))

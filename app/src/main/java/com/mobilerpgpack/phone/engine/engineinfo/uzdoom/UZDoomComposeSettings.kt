@@ -238,7 +238,7 @@ class UZDoomComposeSettings : IEngineUIController, KoinComponent {
             composeSettings.DrawMoreSettings()
     }
 
-    private companion object {
-        private const val MORE_SETTINGS_SCREEN = "more_uzdoom_settings_screen"
+    companion object {
+        const val MORE_SETTINGS_SCREEN = "more_uzdoom_settings_screen"
     }
 }

@@ -223,8 +223,14 @@ else ()
     set(ZMUSIC_LIBRARIES "${CMAKE_SOURCE_DIR}/third_party/zmusic/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/${ANDROID_ABI}/libzmusic.so")
 endif ()
 
-set(RE2C_EXECUTABLE "${CMAKE_SOURCE_DIR}/third_party/uzdoom_tools/re2c.exe")
-set(LEMON_EXECUTABLE "${CMAKE_SOURCE_DIR}/third_party/uzdoom_tools/lemon.exe")
+if (CMAKE_HOST_WIN32)
+    set(RE2C_EXECUTABLE "${CMAKE_SOURCE_DIR}/third_party/uzdoom_tools/re2c.exe")
+    set(LEMON_EXECUTABLE "${CMAKE_SOURCE_DIR}/third_party/uzdoom_tools/lemon.exe")
+else ()
+    # Linux (GitHub Actions): host tools from the environment
+    set(RE2C_EXECUTABLE "$ENV{RE2C_EXECUTABLE}")
+    set(LEMON_EXECUTABLE "$ENV{LEMON_EXECUTABLE}")
+endif ()
 
 set(BZIP2_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/third_party/bzip2/src/main/jni/bzip2" CACHE STRING "" FORCE)
 
@@ -391,66 +397,4 @@ set(SQUISH_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/app/src/main/jni/libsquish/l
 # (ARM's astc-encoder, submodule astcencsources/astc-encoder); before the engines, which link it
 add_subdirectory("${APP_ROOT_DIR}/astcencsources")
 add_subdirectory("${APP_ROOT_DIR}/AndroidGraphicsLayer")
-add_subdirectory("${APP_ROOT_DIR}/WolfensteinRPG-RE")
-add_subdirectory("${APP_ROOT_DIR}/DoomRPG-RE")
-add_subdirectory("${APP_ROOT_DIR}/DoomIIRPG-RE")
-add_subdirectory("${APP_ROOT_DIR}/Doom64EX-Plus")
-add_subdirectory("${APP_ROOT_DIR}/DOOM64-EX-Plus-Enhanced")
-add_subdirectory("${APP_ROOT_DIR}/PsyDoom")
 add_subdirectory("${APP_ROOT_DIR}/UZDoom")
-add_subdirectory("${APP_ROOT_DIR}/ArxLibertatis")
-add_subdirectory("${APP_ROOT_DIR}/fteqw")
-add_subdirectory("${APP_ROOT_DIR}/widelands")
-add_subdirectory("${APP_ROOT_DIR}/Vanilla-Conquer")
-add_subdirectory("${APP_ROOT_DIR}/Classic-RBDOOM-3-BFG/neo")
-add_subdirectory("${APP_ROOT_DIR}/daikatana-restoration-project")
-# PREY on openPR06
-add_subdirectory("${APP_ROOT_DIR}/openPR06")
-
-set(ROM_CONFIGS jpn-final ntsc-final pal-final)
-
-foreach(ROM_ID IN LISTS ROM_CONFIGS)
-    set(BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/build_${ROM_ID}")
-    file(MAKE_DIRECTORY ${BUILD_DIR})
-    set(CACHE_FILE "${BUILD_DIR}/CMakeCache.txt")
-    set(ROMID ${ROM_ID} CACHE STRING "ROM ID" FORCE)
-    add_subdirectory("${APP_ROOT_DIR}/perfect_dark" "${BUILD_DIR}")
-endforeach()
-
-target_include_directories(arx PRIVATE "${OPENAL_INCLUDE_DIR}/AL")
-
-target_include_directories(DoomRPG PRIVATE ${SDL2_INCLUDE_DIR} ${SDL2_MIXER_INCLUDE_DIR}
-${SDL2_TTF_INCLUDE_DIR} ${TRANSLATOR_INCLUDE_DIR} ${FLUIDSYNTH_INCLUDE_DIR})
-
-target_link_libraries(DoomRPG PRIVATE ${SDL2_LIBRARY} ${SDL2_MIXER_LIBRARY}
-        ${SDL2_TTF_LIBRARY} ZLIB::ZLIB ${TRANSLATOR_LIBRARY} ${FLUIDSYNTH_LIBRARY} AndroidGraphicsLayer)
-
-target_include_directories(DoomIIRPG PRIVATE "${OPENAL_INCLUDE_DIR}/AL" ${SDL2_INCLUDE_DIR}
-        ${SDL2_TTF_INCLUDE_DIR} ${TRANSLATOR_INCLUDE_DIR})
-
-target_link_libraries(DoomIIRPG PRIVATE ${SDL2_LIBRARY} ${SDL2_TTF_LIBRARY} ZLIB::ZLIB
-        ${OPENAL_LIBRARY} ${TRANSLATOR_LIBRARY} AndroidGraphicsLayer)
-
-target_include_directories(WolfensteinRPG PRIVATE "${OPENAL_INCLUDE_DIR}" ${SDL2_INCLUDE_DIR}
-        ${SDL2_TTF_INCLUDE_DIR} ${TRANSLATOR_INCLUDE_DIR})
-
-target_link_libraries(WolfensteinRPG PRIVATE ${SDL2_LIBRARY} ${SDL2_TTF_LIBRARY} ZLIB::ZLIB
-         ${OPENAL_LIBRARY} ${TRANSLATOR_LIBRARY} AndroidGraphicsLayer)
-
-target_include_directories(DOOM64 PRIVATE ${SDL3_INCLUDE_DIR} ${libpng_INCLUDE_DIRS}
-        ${FMOD_INC_DIR})
-
-target_link_libraries(DOOM64 PRIVATE ${SDL3_LIBRARY} ${libpng_LIBRARY}
-        ${FMOD_LIB} ZLIB::ZLIB m log AndroidGraphicsLayer)
-
-target_include_directories(DOOM64-Enhanced PRIVATE  ${SDL3_INCLUDE_DIR} ${libpng_INCLUDE_DIRS}
-        ${FMOD_INC_DIR})
-
-target_link_libraries(DOOM64-Enhanced PRIVATE ${SDL3_LIBRARY} ${libpng_LIBRARY}
-        ${FMOD_LIB} ZLIB::ZLIB m log AndroidGraphicsLayer)
-
-target_include_directories(PsyDoom PRIVATE ${SDL2_INCLUDE_DIR})
-target_link_libraries(PsyDoom PRIVATE ${SDL2_LIBRARY})
-
-target_include_directories(VulkanGL PRIVATE ${SDL2_INCLUDE_DIR})
-target_link_libraries(VulkanGL PRIVATE ${SDL2_LIBRARY})

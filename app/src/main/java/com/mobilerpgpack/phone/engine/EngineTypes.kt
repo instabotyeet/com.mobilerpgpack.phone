@@ -18,9 +18,10 @@ enum class EngineTypes {
     Prey;
 
     companion object{
-        val DefaultActiveEngine = WolfensteinRpg
+        val DefaultActiveEngine = UZDoom
 
         // a saved name of an engine removed from the app (Dhewm3, OpenXRAY) is the default engine
-        fun fromName(name: String?): EngineTypes = entries.firstOrNull { it.name == name } ?: DefaultActiveEngine
+        // UZDoom-only build: the other engines are not in the APK, whatever an old saved name says
+        fun fromName(name: String?): EngineTypes = DefaultActiveEngine
     }
 }

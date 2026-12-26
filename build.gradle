@@ -14,7 +14,7 @@ buildscript {
     ]
     ext.build_flags = [
             compiling_arguments : "-j${Runtime.getRuntime().availableProcessors()}",
-            abi_filters  : ["arm64-v8a","armeabi-v7a","x86_64"],
+            abi_filters  : (project.findProperty('abis') ?: 'arm64-v8a').split(',') as List,
             common_c_flags : ["-O2","-fno-omit-frame-pointer","-funwind-tables","-fstack-protector-strong",
                               "-g", "-D_FILE_OFFSET_BITS=64"],
             common_cpp_flags : ["-O2", "-fno-omit-frame-pointer","-funwind-tables","-fstack-protector-strong",

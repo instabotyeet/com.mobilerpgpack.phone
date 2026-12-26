@@ -1,6 +1,7 @@
 package com.mobilerpgpack.phone.ui.screen
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +37,7 @@ import com.mobilerpgpack.phone.R
 import com.mobilerpgpack.phone.engine.EngineTypes
 import com.mobilerpgpack.phone.engine.engineinfo.IEngineInfo
 import com.mobilerpgpack.phone.engine.engineinfo.IEngineUIController
+import com.mobilerpgpack.phone.engine.engineinfo.uzdoom.UZDoomComposeSettings
 import com.mobilerpgpack.phone.main.KoinModulesProvider
 import com.mobilerpgpack.phone.translator.ITranslationModelsDownloader
 import com.mobilerpgpack.phone.ui.activity.ScreenControlsEditorActivity
@@ -83,24 +86,28 @@ class SettingsScreen : ComposeScreen(SCREEN_NAME) {
         }
         val settingsScreenViewModel : SettingsScreenViewModel = koinViewModel ()
         settingsScreenViewModel.apply {
-            val useFloatingStartGameButton = preferencesStorage.useFloatingStartGameButton.getComposableValue()
+            var showSettings by rememberSaveable { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
                 initialize()
-                drawFloatingActionButton.value = preferencesStorage.useFloatingStartGameButton.value
             }
 
-            super.onFloatingActionButtonClickedDelegate = {
-                onStartGameClicked(activeEngine, activity)
-            }
+            BackHandler(enabled = showSettings) { showSettings = false }
 
-            if (!useFloatingStartGameButton) {
-                DrawTelevisionSettings(innerPadding,
-                    activeEngine,
-                    navController, this
-                )
+            if (showSettings) {
+                Column(Modifier.fillMaxSize().padding(innerPadding)) {
+                    TextButton(onClick = { showSettings = false }) {
+                        Text("\u2190 Home", color = getOnBackgroundColor())
+                    }
+                    DrawAllSettings(PaddingValues(), activeEngine, navController, settingsScreenViewModel)
+                }
             } else {
-                DrawAllSettings( innerPadding, activeEngine,navController, this)
+                UzDoomHome(
+                    innerPadding = innerPadding,
+                    onSettings = { showSettings = true },
+                    onMods = { navController.navigate(UZDoomComposeSettings.MORE_SETTINGS_SCREEN) },
+                    onLaunch = { onStartGameClicked(activeEngine, activity) }
+                )
             }
 
             DrawUnpackingFilesProgressDialog(this)
@@ -112,37 +119,6 @@ class SettingsScreen : ComposeScreen(SCREEN_NAME) {
     override fun onMainActivityFinish() {
         super.onMainActivityFinish()
         get<ITranslationModelsDownloader>().cancelDownloadModel()
-    }
-
-    @Composable
-    private fun DrawTelevisionSettings(
-        innerPadding: PaddingValues,
-        activeEngine: EngineTypes,
-        navController: NavHostController,
-        viewModel: SettingsScreenViewModel
-    ) {
-        val activity = LocalActivity.current!!
-        val transparentColor = remember { Color.Transparent }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(transparentColor)
-                .padding(innerPadding)
-        ) {
-            Button(
-                onClick = { viewModel.onStartGameClicked(activeEngine, activity) },
-                modifier = Modifier
-                    .fillMaxWidth().padding(start = 4.dp, end = 4.dp), colors = getButtonsColors()
-            ) {
-                Text(stringResource(R.string.start_game),
-                    textAlign = TextAlign.Center, fontSize = 22.sp, color = getOnPrimaryColor()
-                )
-            }
-
-            // the padding is this column's already: given again it was doubled under the button
-            DrawAllSettings(PaddingValues(), activeEngine, navController, viewModel)
-        }
     }
 
     @Composable
@@ -175,21 +151,6 @@ class SettingsScreen : ComposeScreen(SCREEN_NAME) {
         val preferencesStorage : PreferencesStorage = koinInject()
         DrawTitleText(stringResource(R.string.common_settings))
 
-        ListPreferenceItem(
-            stringResource(R.string.active_engine),
-            activeEngine) { newValue ->
-            preferencesStorage.setActiveEngineValue(newValue)
-        }
-
-        DrawHorizontalDivider()
-
-        SwitchPreferenceItem(stringResource(R.string.use_floating_start_game_button),
-            preferencesStorage.useFloatingStartGameButton,
-            preferencesStorage.useFloatingStartGameButtonPrefsKey.name){
-            drawFloatingActionButton.value = it
-        }
-
-        DrawHorizontalDivider()
         DrawResetResourcesDialog(viewModel)
         DrawHorizontalDivider()
 
