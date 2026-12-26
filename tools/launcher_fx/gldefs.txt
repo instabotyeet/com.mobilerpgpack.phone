@@ -1,0 +1,22 @@
+HardwareShader PostProcess Scene
+{
+	Name "LauncherBodycam"
+	Shader "shaders/launcherfx/bodycam.fp" 330
+	Uniform float Fisheye = cvar lfx_fisheye
+	Uniform float Zoom = cvar lfx_zoom
+	Uniform float Chroma = cvar lfx_chroma
+	Uniform float Vignette = cvar lfx_vignette
+	Uniform float Grain = cvar lfx_grain
+	Uniform float InputTime
+}
+
+HardwareShader PostProcess Scene
+{
+	Name "LauncherGrade"
+	Shader "shaders/launcherfx/grade.fp" 330
+	Uniform float Exposure = cvar lfx_exposure
+	Uniform float Contrast = cvar lfx_contrast
+	Uniform float Saturation = cvar lfx_saturation
+	Uniform float Warmth = cvar lfx_warmth
+	Uniform float Sharpen = cvar lfx_sharpen
+}

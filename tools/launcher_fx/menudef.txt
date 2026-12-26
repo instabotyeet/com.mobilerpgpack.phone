@@ -1,0 +1,29 @@
+AddOptionMenu "OptionsMenu"
+{
+	Submenu "Visual Effects (Launcher)", "LauncherEffectsMenu"
+}
+
+
+OptionMenu "LauncherEffectsMenu"
+{
+	Title "VISUAL EFFECTS"
+
+	StaticText "Bodycam", 1
+	Option "Bodycam lens", "lfx_bodycam", "OnOff"
+	Slider "Fisheye strength", "lfx_fisheye", 0.0, 1.5, 0.05, 2
+	Slider "Zoom", "lfx_zoom", 0.8, 1.5, 0.05, 2
+	Slider "Colour fringing", "lfx_chroma", 0.0, 0.05, 0.002, 3
+	Slider "Dark corners", "lfx_vignette", 0.0, 1.0, 0.05, 2
+	Slider "Film grain", "lfx_grain", 0.0, 0.25, 0.01, 2
+	StaticText " "
+	StaticText "Colour grading", 1
+	Option "Colour grading", "lfx_grade", "OnOff"
+	Slider "Exposure", "lfx_exposure", 0.5, 2.0, 0.05, 2
+	Slider "Contrast", "lfx_contrast", 0.5, 1.8, 0.02, 2
+	Slider "Saturation", "lfx_saturation", 0.0, 2.0, 0.05, 2
+	Slider "Warmth", "lfx_warmth", -1.0, 1.0, 0.05, 2
+	Slider "Sharpen", "lfx_sharpen", 0.0, 1.5, 0.05, 2
+	StaticText " "
+	StaticText "PBR materials", 1
+	Slider "PBR fill light (needs PBR textures)", "gles_pbr_fill", 0.0, 3.0, 0.1, 1
+}

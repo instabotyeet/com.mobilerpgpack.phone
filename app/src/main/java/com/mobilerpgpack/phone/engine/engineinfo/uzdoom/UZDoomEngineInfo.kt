@@ -131,9 +131,12 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
             val (patches, files) = activeMods().partition {
                 it.endsWith(".deh", ignoreCase = true) || it.endsWith(".bex", ignoreCase = true)
             }
-            if (files.isNotEmpty()) {
+            // the launcher's visual effects first: the user's mods override them
+            val effects = File(pathToUZDoomUserFolder, LAUNCHER_EFFECTS_FILE)
+            val allFiles = if (effects.exists()) listOf(effects.absolutePath) + files else files
+            if (allFiles.isNotEmpty()) {
                 it += FILE_COMMAND
-                it.addAll(files)
+                it.addAll(allFiles)
             }
             patches.forEach { patch ->
                 it += DEH_COMMAND
@@ -164,6 +167,7 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
 
     companion object {
         private const val IWAD_COMMAND = "-iwad"
+        private const val LAUNCHER_EFFECTS_FILE = "launcher_fx.pk3"
         private const val FILE_COMMAND = "-file"
         private const val PLAY_DEMO_COMMAND = "-playdemo"
         private const val XLAT_FILE_COMMAND = "-xlat"

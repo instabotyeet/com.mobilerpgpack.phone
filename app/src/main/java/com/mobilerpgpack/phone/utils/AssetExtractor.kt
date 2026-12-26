@@ -93,7 +93,8 @@ class AssetExtractor : IAssetExtractor, KoinComponent {
                         if (!copyAssetsFolderToInternalStorage(assetPath, outFile)) {
                             allCopied = false
                         }
-                    } else {
+                    } else if (filename != ENGINE_CONFIG_FILE || !outFile.exists()) {
+                        // the config holds the user's game settings: an app update does not reset them
                         assetManager.open(assetPath).use { inputStream ->
                             FileOutputStream(outFile).use { outputStream ->
                                 inputStream.copyTo(outputStream)
@@ -111,6 +112,7 @@ class AssetExtractor : IAssetExtractor, KoinComponent {
 
     private companion object {
         private const val GAME_FILES_ASSETS_FOLDER = "game_files"
-        private const val ASSETS_CURRENT_VERSION = 76
+        private const val ENGINE_CONFIG_FILE = "uzdoom.ini"
+        private const val ASSETS_CURRENT_VERSION = 77
     }
 }

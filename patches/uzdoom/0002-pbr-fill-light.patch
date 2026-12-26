@@ -1,0 +1,81 @@
+diff --git a/src/common/rendering/gles/gles_renderstate.cpp b/src/common/rendering/gles/gles_renderstate.cpp
+index 2030b80..5041a4a 100644
+--- a/src/common/rendering/gles/gles_renderstate.cpp
++++ b/src/common/rendering/gles/gles_renderstate.cpp
+@@ -45,6 +45,13 @@
+ EXTERN_CVAR(Bool, gl_es_persistent_buffers)
+ EXTERN_CVAR(Bool, r_batch_multidraw)
+ 
++// a light at the viewer for PBR materials, which are flat without dynamic lights (material_pbr.fp)
++CUSTOM_CVAR(Float, gles_pbr_fill, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++{
++	if (self < 0.f) self = 0.f;
++	else if (self > 3.f) self = 3.f;
++}
++
+ namespace OpenGLESRenderer
+ {
+ 
+@@ -293,6 +300,7 @@ bool FGLRenderState::ApplyShader()
+ 	activeShader->cur->muBoneIndexBase.Set(-1);
+ 	activeShader->cur->muClipSplit.Set(mClipSplit);
+ 	activeShader->cur->muSpecularMaterial.Set(mGlossiness, mSpecularLevel);
++	activeShader->cur->muPBRFill.Set(gles_pbr_fill);
+ 	activeShader->cur->muAddColor.Set(mStreamData.uAddColor);
+ 	activeShader->cur->muTextureAddColor.Set(mStreamData.uTextureAddColor);
+ 	activeShader->cur->muTextureModulateColor.Set(mStreamData.uTextureModulateColor);
+diff --git a/src/common/rendering/gles/gles_shader.cpp b/src/common/rendering/gles/gles_shader.cpp
+index 7756e1d..206bb69 100644
+--- a/src/common/rendering/gles/gles_shader.cpp
++++ b/src/common/rendering/gles/gles_shader.cpp
+@@ -396,6 +396,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
+ 
+ 		// Blinn glossiness and specular level
+ 		uniform vec2 uSpecularMaterial;
++		uniform float uPBRFill;
+ 
+ 		// matrices
+ 		uniform mat4 ModelMatrix;
+@@ -787,6 +788,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
+ 	shaderData->muInterpolationFactor.Init(shaderData->hShader, "uInterpolationFactor");
+ 	shaderData->muAlphaThreshold.Init(shaderData->hShader, "uAlphaThreshold");
+ 	shaderData->muSpecularMaterial.Init(shaderData->hShader, "uSpecularMaterial");
++	shaderData->muPBRFill.Init(shaderData->hShader, "uPBRFill");
+ 	shaderData->muAddColor.Init(shaderData->hShader, "uAddColor");
+ 	shaderData->muTextureAddColor.Init(shaderData->hShader, "uTextureAddColor");
+ 	shaderData->muTextureModulateColor.Init(shaderData->hShader, "uTextureModulateColor");
+diff --git a/src/common/rendering/gles/gles_shader.h b/src/common/rendering/gles/gles_shader.h
+index 0ec9d21..d58ed75 100644
+--- a/src/common/rendering/gles/gles_shader.h
++++ b/src/common/rendering/gles/gles_shader.h
+@@ -361,6 +361,7 @@ public: class ShaderVariantData
+ 		FBufferedUniform1f muInterpolationFactor;
+ 		FBufferedUniform1f muAlphaThreshold;
+ 		FBufferedUniform2f muSpecularMaterial;
++		FBufferedUniform1f muPBRFill;
+ 		FBufferedUniform1f muTimer;
+ #ifdef NPOT_EMULATION
+ 		FBufferedUniform2f muNpotEmulation;
+diff --git a/wadsrc/static/shaders_gles/glsl/material_pbr.fp b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
+index 8d18fb5..324cf66 100644
+--- a/wadsrc/static/shaders_gles/glsl/material_pbr.fp
++++ b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
+@@ -143,6 +143,18 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 	}
+ #endif
+ 
++	// fill light from the viewer, as bright as the sector: shows the relief where the map has no lights
++	float fillNdotV = clamp(dot(N, V), 0.0, 1.0);
++	if (uPBRFill > 0.0 && fillNdotV > 0.0)
++	{
++		vec3 fillF = fresnelSchlick(fillNdotV, F0);
++		float fillD = DistributionGGX(N, V, max(roughness, 0.08));
++		float fillG = GeometrySmith(N, V, V, roughness);
++		vec3 fillSpecular = fillD * fillG * fillF / max(4.0 * fillNdotV * fillNdotV, 0.001);
++		vec3 fillKD = (vec3(1.0) - fillF) * (1.0 - metallic);
++		Lo += (fillKD * albedo / PI + fillSpecular) * ambientLight * fillNdotV * uPBRFill;
++	}
++
+ 	// Pretend we sampled the sector light level from an irradiance map
+ 
+ 	vec3 F = fresnelSchlickRoughness(clamp(dot(N, V), 0.0, 1.0), F0, roughness);

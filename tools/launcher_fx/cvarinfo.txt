@@ -1,0 +1,13 @@
+server bool lfx_bodycam = false;
+server float lfx_fisheye = 0.45;
+server float lfx_zoom = 1.0;
+server float lfx_chroma = 0.012;
+server float lfx_vignette = 0.35;
+server float lfx_grain = 0.05;
+
+server bool lfx_grade = false;
+server float lfx_exposure = 1.0;
+server float lfx_contrast = 1.08;
+server float lfx_saturation = 1.05;
+server float lfx_warmth = 0.0;
+server float lfx_sharpen = 0.3;

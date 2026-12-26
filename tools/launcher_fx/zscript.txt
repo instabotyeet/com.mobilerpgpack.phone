@@ -1,0 +1,13 @@
+version "4.10"
+
+// a switched off effect costs nothing: its pass does not run
+class LauncherEffectsHandler : StaticEventHandler
+{
+	override void RenderOverlay(RenderEvent e)
+	{
+		let bodycam = CVar.FindCVar("lfx_bodycam");
+		let grade = CVar.FindCVar("lfx_grade");
+		PPShader.SetEnabled("LauncherBodycam", bodycam && bodycam.GetBool());
+		PPShader.SetEnabled("LauncherGrade", grade && grade.GetBool());
+	}
+}
