@@ -9,6 +9,13 @@ import com.mobilerpgpack.phone.utils.sharesprefs.stringPreferencesKey
 class UZDoomPreferenceStorage : PreferencesStorage() {
     val enableLightShadersPrefsKey = booleanPreferencesKey("enable_uzdoom_light_shaders")
     val pathToUZDoomIWadFilePrefsKey = stringPreferencesKey("path_to_uzdoom_iwad_file")
+    
+val uzDoomIWadLibraryPrefsKey =
+    stringPreferencesKey("uzdoom_iwad_library")
+
+val uzDoomIWadLibrary =
+    getStringValue(uzDoomIWadLibraryPrefsKey)
+    
     val uZDoomCommandLineArgsPrefsKey = stringPreferencesKey("uzdoom_command_line_args")
     val uzDoomGLESVersionPrefsKey = stringPreferencesKey("uzdoom_modern_gles_version")
     val enableSpirvCrossPrefsKey = booleanPreferencesKey("enable_spirv_cross_for_shaders")
