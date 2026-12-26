@@ -1,3 +1,4 @@
+
 package com.mobilerpgpack.phone.engine.engineinfo.utils.ui
 
 import android.net.Uri
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.retain.retain
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +35,6 @@ import com.mobilerpgpack.phone.engine.engineinfo.utils.ModsModel
 import com.mobilerpgpack.phone.ui.getButtonsColors
 import com.mobilerpgpack.phone.ui.getOnBackgroundColor
 import com.mobilerpgpack.phone.ui.getOnPrimaryColor
-import com.mobilerpgpack.phone.ui.items.EditTextItem
 import com.mobilerpgpack.phone.ui.items.SwitchItem
 import com.mobilerpgpack.phone.ui.items.prefsitems.DrawHorizontalDivider
 import com.mobilerpgpack.phone.ui.items.prefsitems.PreferenceItem
@@ -43,16 +44,28 @@ import com.mobilerpgpack.phone.utils.getComposableNullableValue
 import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.io.File
 
 private const val MAX_MODS_COUNT = 256
+
+private fun normalizedModPath(path: String): String {
+    return runCatching {
+        File(path).canonicalPath
+    }.getOrElse {
+        File(path).absolutePath
+    }
+}
 
 @Composable
 fun DrawModsSupport(mods: ModsModel) {
     val buttonsColors = getButtonsColors()
     val onPrimaryColor = getOnPrimaryColor()
+
     mods.apply {
         DrawHorizontalDivider()
-        val enableModsSupport = this.enableModsSupport.liveData.getComposableNullableValue()
+
+        val enableModsSupport =
+            this.enableModsSupport.liveData.getComposableNullableValue()
 
         SwitchItem(
             stringResource(R.string.enable_separate_mods_support),
@@ -61,29 +74,38 @@ fun DrawModsSupport(mods: ModsModel) {
             this@apply.enableModsSupport.value = it
             save()
         }
+
         DrawHorizontalDivider()
 
-        // (its LiveData can still be empty when the model was made on another thread: the !! threw)
         if (enableModsSupport == true) {
             DrawExportAndImportModsUI(mods)
             DrawHorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row (modifier = Modifier.weight(0.8f)) {
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(modifier = Modifier.weight(0.8f)) {
                     RequestPath(
                         stringResource(R.string.path_to_mods_folder),
                         pathToModsFolder.liveData
                     ) {
                         pathToModsFolder.value = it
+                        save()
                     }
                 }
 
-                val pathToModsFolderSaved = pathToModsFolder.liveData.getComposableNullableValue()
+                val savedFolder =
+                    pathToModsFolder.liveData.getComposableNullableValue()
 
-                if (!pathToModsFolderSaved.isNullOrEmpty()) {
-                    Button( modifier = Modifier.padding(end = 4.dp), onClick = {
-                        pathToModsFolder.value = ""
-                        save()
-                    }, colors = buttonsColors
+                if (!savedFolder.isNullOrEmpty()) {
+                    Button(
+                        modifier = Modifier.padding(end = 4.dp),
+                        onClick = {
+                            pathToModsFolder.value = ""
+                            save()
+                        },
+                        colors = buttonsColors
                     ) {
                         Text(
                             text = stringResource(R.string.clear),
@@ -101,18 +123,35 @@ fun DrawModsSupport(mods: ModsModel) {
                 enableModsAutoUpdateInFolder.liveData
             ) {
                 enableModsAutoUpdateInFolder.value = it
+                save()
             }
 
             DrawHorizontalDivider()
 
-            val modsCount = this.modsCountAsLiveData.getComposableNullableValue() ?: 0
+            val modsCount =
+                this.modsCountAsLiveData.getComposableNullableValue() ?: 0
 
-            EditTextItem(
-                stringResource(R.string.uzdoom_mods_count),
-                modsCount
+            Row(
+                modifier = Modifier.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // a number typed by mistake (99999) made that many mods, one save each: the app froze
-                this@apply.modsCount = it.coerceIn(0, MAX_MODS_COUNT)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("MOD LOAD ORDER")
+                    Text("$modsCount / $MAX_MODS_COUNT slots")
+                }
+
+                Button(
+                    enabled = modsCount < MAX_MODS_COUNT,
+                    onClick = {
+                        this@apply.modsCount =
+                            (modsCount + 1).coerceAtMost(MAX_MODS_COUNT)
+                        save()
+                    },
+                    colors = buttonsColors
+                ) {
+                    Text("+ ADD MOD", color = onPrimaryColor)
+                }
             }
 
             DrawHorizontalDivider()
@@ -126,56 +165,105 @@ fun DrawModsSupport(mods: ModsModel) {
 }
 
 @Composable
-private fun DrawModsLazyColumn(mods: ModsModel){
+private fun DrawModsLazyColumn(mods: ModsModel) {
     val lazyListState = rememberLazyListState()
     val buttonsColors = getButtonsColors()
     val onPrimaryColor = getOnPrimaryColor()
     val onBackgroundColor = getOnBackgroundColor()
-    val reorderableLazyListState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        mods.apply {
-            this.mods.apply {
-                add(to.index, removeAt(from.index))
+
+    val reorderableLazyListState =
+        rememberReorderableLazyListState(lazyListState) { from, to ->
+            mods.apply {
+                this.mods.apply {
+                    add(to.index, removeAt(from.index))
+                }
+                updateComposeModsList()
+                save()
             }
-            updateComposeModsList()
-            save()
         }
-    }
 
     mods.apply {
-        val modsCollection = modsComposeCollection.observeAsState(emptyList()).value
+        val modsCollection =
+            modsComposeCollection.observeAsState(emptyList()).value
 
         LazyColumn(
             modifier = Modifier
                 .heightIn(max = 300.dp)
                 .padding(top = 2.dp, bottom = 2.dp),
             state = lazyListState,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            itemsIndexed(modsCollection, key = { _, mod -> mod.key }) { _, mod ->
-                ReorderableItem(reorderableLazyListState, key = mod.key) {
-                    val mod by remember (mod) { mutableStateOf(mod) }
+            itemsIndexed(
+                modsCollection,
+                key = { _, mod -> mod.key }
+            ) { index, mod ->
+
+                ReorderableItem(
+                    reorderableLazyListState,
+                    key = mod.key
+                ) {
+                    val currentMod = remember(mod) {
+                        mutableStateOf(mod)
+                    }.value
+
+                    var duplicateWarning by remember(mod.key) {
+                        mutableStateOf(false)
+                    }
+
+                    val pathToMod =
+                        currentMod.pathToMod.liveData
+                            .getComposableNullableValue("") ?: ""
+
+                    val modFile = remember(pathToMod) {
+                        if (pathToMod.isBlank()) null
+                        else File(pathToMod)
+                    }
+
                     Column {
                         DrawHorizontalDivider()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(modifier = Modifier.weight(0.88f)) {
                                 RequestPath(
-                                    stringResource(R.string.path_to_mod),
-                                    mod.pathToMod.liveData,
+                                    "Mod ${index + 1}",
+                                    currentMod.pathToMod.liveData,
                                     requestMode = RequestPathMode.File,
                                     requiredFileExtensions = allowedModsExtensions
-                                ) {
-                                    mod.pathToMod.value = it
-                                    save()
+                                ) { selectedPath ->
+
+                                    val selectedNormalized =
+                                        normalizedModPath(selectedPath)
+
+                                    val duplicate = mods.mods.any { existing ->
+                                        existing !== currentMod &&
+                                            existing.pathToMod.value.isNotBlank() &&
+                                            normalizedModPath(
+                                                existing.pathToMod.value
+                                            ) == selectedNormalized
+                                    }
+
+                                    if (duplicate) {
+                                        duplicateWarning = true
+                                    } else {
+                                        duplicateWarning = false
+                                        currentMod.pathToMod.value =
+                                            selectedPath
+                                        save()
+                                    }
                                 }
                             }
-                            val pathToMod = mod.pathToMod.liveData.getComposableNullableValue("")
 
                             Column {
-                                if (!pathToMod.isNullOrEmpty()) {
-                                    Button(onClick = {
-                                        mod.pathToMod.value = ""
-                                        save()
-                                    }, colors = buttonsColors) {
+                                if (pathToMod.isNotBlank()) {
+                                    Button(
+                                        onClick = {
+                                            currentMod.pathToMod.value = ""
+                                            save()
+                                        },
+                                        colors = buttonsColors
+                                    ) {
                                         Text(
                                             text = stringResource(R.string.clear),
                                             textAlign = TextAlign.Center,
@@ -184,12 +272,15 @@ private fun DrawModsLazyColumn(mods: ModsModel){
                                     }
                                 }
 
-                                Button(onClick = {
-                                    this@apply.mods -= mod
-                                    --modsCount
-                                    updateComposeModsList()
-                                    save()
-                                }, colors = buttonsColors) {
+                                Button(
+                                    onClick = {
+                                        this@apply.mods -= currentMod
+                                        --modsCount
+                                        updateComposeModsList()
+                                        save()
+                                    },
+                                    colors = buttonsColors
+                                ) {
                                     Text(
                                         text = stringResource(R.string.delete),
                                         textAlign = TextAlign.Center,
@@ -203,10 +294,30 @@ private fun DrawModsLazyColumn(mods: ModsModel){
                                     .draggableHandle()
                                     .weight(0.12f),
                                 imageVector = Icons.Default.DragHandle,
-                                contentDescription = null,
-                                tint = onBackgroundColor,
+                                contentDescription = "Drag to change load order",
+                                tint = onBackgroundColor
                             )
                         }
+
+                        if (duplicateWarning) {
+                            Text("DUPLICATE: This mod is already in the list.")
+                        }
+
+                        if (pathToMod.isBlank()) {
+                            Text("EMPTY SLOT")
+                        } else if (modFile?.isFile == true) {
+                            val sizeMB =
+                                modFile.length() / (1024.0 * 1024.0)
+
+                            Text(
+                                "READY  |  ${modFile.name}  |  %.2f MB".format(sizeMB)
+                            )
+                        } else {
+                            Text(
+                                "MISSING FILE  |  ${modFile?.name ?: pathToMod}"
+                            )
+                        }
+
                         DrawHorizontalDivider()
                     }
                 }
@@ -216,27 +327,44 @@ private fun DrawModsLazyColumn(mods: ModsModel){
 }
 
 @Composable
-private fun DrawExportAndImportModsUI (modsModel: ModsModel){
-    val modsExporterViewModel : ModsExporterViewModel = koinViewModel ()
+private fun DrawExportAndImportModsUI(modsModel: ModsModel) {
+    val modsExporterViewModel: ModsExporterViewModel =
+        koinViewModel()
+
     modsModel.apply {
-        val allowedModsTypesExtensions = retain { listOf("json") }
-        val modsCount = this.modsCountAsLiveData.getComposableNullableValue() ?: 0
-        val createFileLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.CreateDocument( "application/json")
-        ) { uri: Uri? ->
-            if (uri != null) {
-                modsExporterViewModel.exportMods(uri = uri, text = this.toString())
-            }
+        val allowedModsTypesExtensions = retain {
+            listOf("json")
         }
 
-        RequestPath(stringResource(R.string.import_mods),
-            previousSavedPath = "", requestMode = RequestPathMode.File,
-            requiredFileExtensions = allowedModsTypesExtensions){ pathToFile ->
+        val modsCount =
+            this.modsCountAsLiveData.getComposableNullableValue() ?: 0
+
+        val createFileLauncher =
+            rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument(
+                    "application/json"
+                )
+            ) { uri: Uri? ->
+                if (uri != null) {
+                    modsExporterViewModel.exportMods(
+                        uri = uri,
+                        text = this.toString()
+                    )
+                }
+            }
+
+        RequestPath(
+            stringResource(R.string.import_mods),
+            previousSavedPath = "",
+            requestMode = RequestPathMode.File,
+            requiredFileExtensions = allowedModsTypesExtensions
+        ) { pathToFile ->
             modsExporterViewModel.importMods(this, pathToFile)
         }
 
         if (modsCount > 0) {
             DrawHorizontalDivider()
+
             PreferenceItem(stringResource(R.string.export_mods)) {
                 createFileLauncher.launch(this.jsonFileName)
             }
