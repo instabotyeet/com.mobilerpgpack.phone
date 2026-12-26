@@ -31,6 +31,9 @@ jobs:
           done
           exit 1
 
+      - name: Engine patches
+        run: git -C app/src/main/jni/UZDoom apply --verbose "$GITHUB_WORKSPACE"/patches/uzdoom/*.patch
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

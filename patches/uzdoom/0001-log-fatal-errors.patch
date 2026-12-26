@@ -1,0 +1,12 @@
+diff --git a/src/d_main.cpp b/src/d_main.cpp
+index 867c13c..fa53918 100644
+--- a/src/d_main.cpp
++++ b/src/d_main.cpp
+@@ -4929,6 +4929,7 @@ int GameMain()
+ 	}
+ 	catch (const std::exception &error)
+ 	{
++		Printf("FATAL: %s\n", error.what());
+ 		I_ShowFatalError(error.what());
+ 		ret = -1;
+ 	}

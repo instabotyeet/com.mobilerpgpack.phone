@@ -10,6 +10,7 @@ import com.mobilerpgpack.phone.engine.EngineTypes
 import com.mobilerpgpack.phone.engine.engineinfo.IEngineInfo
 import com.mobilerpgpack.phone.engine.engineinfo.isResourceCorrect
 import com.mobilerpgpack.phone.engine.engineinfo.mainSharedObject
+import com.mobilerpgpack.phone.launcher.CrashReporter
 import com.mobilerpgpack.phone.ui.activity.MainActivity
 import com.mobilerpgpack.phone.utils.PreferencesStorage
 import com.mobilerpgpack.phone.utils.forceLandscapeOrientation
@@ -33,6 +34,7 @@ internal class SDL3GameActivity : SDLActivity(), KoinComponent {
                 super.onCreate(savedInstanceState)
                 return
             }
+            CrashReporter.onGameStart(this@SDL3GameActivity)
             initialize(this@SDL3GameActivity)
             super.onCreate(savedInstanceState)
             loadLayout()
@@ -92,6 +94,7 @@ internal class SDL3GameActivity : SDLActivity(), KoinComponent {
 
     override fun onDestroy() {
         if (gameResourcesFound) {
+            CrashReporter.onGameExit(this)
             engineInfo.onDestroy()
         }
         super.onDestroy()

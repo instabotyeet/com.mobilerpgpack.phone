@@ -37,7 +37,6 @@ import com.mobilerpgpack.phone.R
 import com.mobilerpgpack.phone.engine.EngineTypes
 import com.mobilerpgpack.phone.engine.engineinfo.IEngineInfo
 import com.mobilerpgpack.phone.engine.engineinfo.IEngineUIController
-import com.mobilerpgpack.phone.engine.engineinfo.uzdoom.UZDoomComposeSettings
 import com.mobilerpgpack.phone.main.KoinModulesProvider
 import com.mobilerpgpack.phone.translator.ITranslationModelsDownloader
 import com.mobilerpgpack.phone.ui.activity.ScreenControlsEditorActivity
@@ -105,7 +104,6 @@ class SettingsScreen : ComposeScreen(SCREEN_NAME) {
                 UzDoomHome(
                     innerPadding = innerPadding,
                     onSettings = { showSettings = true },
-                    onMods = { navController.navigate(UZDoomComposeSettings.MORE_SETTINGS_SCREEN) },
                     onLaunch = { onStartGameClicked(activeEngine, activity) }
                 )
             }

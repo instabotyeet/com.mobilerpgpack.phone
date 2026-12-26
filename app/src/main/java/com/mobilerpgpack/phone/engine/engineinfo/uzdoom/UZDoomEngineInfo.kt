@@ -5,13 +5,13 @@ import android.system.Os
 import androidx.activity.ComponentActivity
 import com.mobilerpgpack.phone.engine.EngineTypes
 import com.mobilerpgpack.phone.engine.engineinfo.sdl.SDL3EngineInfo
-import com.mobilerpgpack.phone.engine.engineinfo.utils.Mod
 import com.mobilerpgpack.phone.engine.engineinfo.utils.UZDoomModsModel
 import com.mobilerpgpack.phone.engine.engineinfo.utils.behFileCanBeUsed
 import com.mobilerpgpack.phone.engine.engineinfo.utils.dehFileCanBeUsed
-import com.mobilerpgpack.phone.engine.engineinfo.utils.modsCanBeUsed
 import com.mobilerpgpack.phone.engine.engineinfo.utils.playingRecordsFileCanBeUsed
 import com.mobilerpgpack.phone.engine.engineinfo.utils.xlatFileCanBeUsed
+import com.mobilerpgpack.phone.launcher.LauncherFiles
+import com.mobilerpgpack.phone.launcher.ModStore
 import com.sun.jna.Native
 import org.koin.core.component.get
 import org.koin.core.component.inject
@@ -96,7 +96,7 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
         setPathsToFolders(pathToUZDoomUserFolder,
             uzDoomCacheFolder.absolutePath)
         UpdateUseOpenGLESState(uzDoomViewModel.renderAPI == UZDoomRenderAPI.OpenGLES)
-        if (modsModel.modsCanBeUsed && SelacoIWad.isSelaco(pathToResource)) {
+        if (activeMods().isNotEmpty() && SelacoIWad.isSelaco(pathToResource)) {
             uzDoomViewModel.enableSelacoMods()
         }
         setSpirvCrossState(true)
@@ -108,6 +108,8 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
             setTextureCacheData(true, astcTextureCacheFolder.absolutePath)
         }
     }
+
+    private fun activeMods() = ModStore.load().filter { File(it).exists() }
 
     override fun buildCustomCommandLineArgs () : Collection<String>{
         return mutableListOf<String>().also {
@@ -123,15 +125,19 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
             it += SAVE_DIR_COMMAND
             it += pathToUZDoomUserFolder
 
-            if (modsModel.modsCanBeUsed) {
-                it += FILE_COMMAND
+            it += "+logfile"
+            it += LauncherFiles.engineLog.absolutePath
 
-                modsModel.mods.forEach { mod: Mod ->
-                    val pathToMod = mod.pathToMod.value
-                    if (!pathToMod.isNullOrEmpty() && File(pathToMod).exists()) {
-                        it += pathToMod
-                    }
-                }
+            val (patches, files) = activeMods().partition {
+                it.endsWith(".deh", ignoreCase = true) || it.endsWith(".bex", ignoreCase = true)
+            }
+            if (files.isNotEmpty()) {
+                it += FILE_COMMAND
+                it.addAll(files)
+            }
+            patches.forEach { patch ->
+                it += DEH_COMMAND
+                it += patch
             }
 
             if (modsModel.playingRecordsFileCanBeUsed) {

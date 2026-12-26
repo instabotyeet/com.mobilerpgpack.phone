@@ -15,7 +15,6 @@ import com.mobilerpgpack.phone.engine.EngineTypes
 import com.mobilerpgpack.phone.engine.engineinfo.IEngineInfo
 import com.mobilerpgpack.phone.engine.engineinfo.IEngineUIController
 import com.mobilerpgpack.phone.engine.engineinfo.utils.AstcTextureSettingsItems
-import com.mobilerpgpack.phone.engine.engineinfo.utils.ui.DrawModsSupport
 import com.mobilerpgpack.phone.engine.engineinfo.utils.ui.SettingScreen
 import com.mobilerpgpack.phone.ui.items.SwitchItem
 import com.mobilerpgpack.phone.ui.items.prefsitems.DrawCommandLinePreferences
@@ -128,7 +127,6 @@ class UZDoomComposeSettings : IEngineUIController, KoinComponent {
     @Composable
     private fun DrawMoreSettings() {
         val viewModel: UZDoomComposeSettingsViewModel = koinViewModel()
-        DrawModsSupport(viewModel.uzDoomMods)
 
         SwitchItem(
             stringResource(R.string.enable_uzdoom_playing_records),
