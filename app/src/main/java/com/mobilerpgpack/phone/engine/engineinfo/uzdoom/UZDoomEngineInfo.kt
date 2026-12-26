@@ -123,16 +123,38 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
             it += SAVE_DIR_COMMAND
             it += pathToUZDoomUserFolder
 
-            if (modsModel.modsCanBeUsed) {
-                it += FILE_COMMAND
+            // Phase 3: Validate mod files before passing them to UZDoom.
+val validModPaths = modsModel.mods.mapNotNull { mod ->
+    val path = mod.pathToMod.value
 
-                modsModel.mods.forEach { mod: Mod ->
-                    val pathToMod = mod.pathToMod.value
-                    if (!pathToMod.isNullOrEmpty() && File(pathToMod).exists()) {
-                        it += pathToMod
-                    }
-                }
+    if (path.isNullOrBlank()) {
+        null
+    } else {
+        val file = File(path)
+
+        val supportedExtension =
+            modsModel.allowedModsExtensions.any { extension ->
+                file.extension.equals(extension, ignoreCase = true)
             }
+
+        if (
+            file.exists() &&
+            file.isFile &&
+            file.canRead() &&
+            supportedExtension
+        ) {
+            file.absolutePath
+        } else {
+            null
+        }
+    }
+}
+
+// Do not send an empty -file argument.
+if (validModPaths.isNotEmpty()) {
+    it += FILE_COMMAND
+    it.addAll(validModPaths)
+}
 
             if (modsModel.playingRecordsFileCanBeUsed) {
                 it += PLAY_DEMO_COMMAND
