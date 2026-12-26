@@ -17,8 +17,17 @@ jobs:
       - name: Submodules (skip the removed engines)
         run: |
           skip='WolfensteinRPG-RE|DoomRPG-RE|DoomIIRPG-RE|Doom64EX-Plus|DOOM64-EX-Plus-Enhanced|PsyDoom|ArxLibertatis|fteqw|widelands|Vanilla-Conquer|Classic-RBDOOM-3-BFG|daikatana|openPR06|openpr06|perfect_dark|yquake2'
-          git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}' | grep -vE "$skip" \
-            | xargs git submodule update --init --recursive --depth 1 --
+          # gitlab.xiph.org answers 502 at times: use Xiph's own GitHub mirrors
+          for n in vorbis ogg; do
+            git config --global url."https://github.com/xiph/$n.git".insteadOf "https://gitlab.xiph.org/xiph/$n.git"
+          done
+          paths=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}' | grep -vE "$skip")
+          for try in 1 2 3 4 5; do
+            git submodule update --init --recursive --depth 1 -- $paths && exit 0
+            echo "Submodule download failed (try $try), retrying"
+            sleep $((try * 30))
+          done
+          exit 1
 
       - uses: actions/setup-java@v4
         with:
