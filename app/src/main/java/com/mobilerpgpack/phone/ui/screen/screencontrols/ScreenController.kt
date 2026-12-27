@@ -25,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +52,11 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType as ComposeKeyboardType
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -253,9 +259,31 @@ abstract class ScreenController : IScreenController {
                     ) {
                         if (isEditMode) {
                             val editControlsViewSize = getViewSize(0.3f)
+                            val selectedViewState = selectedButtonId?.let { viewsToDraw[it]?.viewState }
+                            val selectedAlpha = selectedViewState?.alpha?.getComposableValue()
+                            val selectedSize = selectedViewState?.sizePercent?.getComposableValue()
+                            val selectedX = selectedViewState?.offsetXPercent?.getComposableValue()
+                            val selectedY = selectedViewState?.offsetYPercent?.getComposableValue()
                             EditControls(
                                 selectedButtonId,
                                 selectedButtonAlpha,
+                                selectedAlpha?.roundToString(),
+                                selectedSize?.let { (it * 100f).roundToString() },
+                                selectedX?.let { (it * 100f).roundToString() },
+                                selectedY?.let { (it * 100f).roundToString() },
+                                onNumericValuesApply = { alphaValue, sizeValue, xValue, yValue ->
+                                    selectedButtonId?.let { id ->
+                                        viewsToDraw[id]?.viewState?.apply {
+                                            alpha.value = alphaValue.coerceIn(MIN_VIEW_ALPHA, MAX_VIEW_ALPHA)
+                                            sizePercent.value = sizeValue.coerceIn(MIN_VIEW_SIZE, MAX_VIEW_SIZE)
+                                            offsetXPercent.value = xValue.coerceIn(0f, 100f) / 100f
+                                            offsetYPercent.value = yValue.coerceIn(0f, 100f) / 100f
+                                            clampView(this, clampForced = true)
+                                            selectedButtonAlpha = alpha.value!!.roundToString()
+                                            save()
+                                        }
+                                    }
+                                },
                                 onAlphaChange = { delta ->
                                     selectedButtonId?.let { id ->
                                         viewsToDraw[id]?.viewState?.apply {
@@ -556,6 +584,11 @@ abstract class ScreenController : IScreenController {
     private fun EditControls(
         selectedButtonId: String?,
         currentAlpha : String?,
+        numericAlpha: String?,
+        numericSize: String?,
+        numericX: String?,
+        numericY: String?,
+        onNumericValuesApply: (Float, Float, Float, Float) -> Unit,
         onAlphaChange: (Float) -> Unit,
         onSizeChange: (Float) -> Unit,
         onCustomViewSelected : (selectedView : IScreenControlsView) -> Unit,
@@ -570,6 +603,7 @@ abstract class ScreenController : IScreenController {
         CompositionLocalProvider(LocalContentColor provides onPrimaryColor){
             var showCustomViewsEditor by remember { mutableStateOf(false) }
             var showViewEditor by remember { mutableStateOf(false) }
+            var showNumericEditor by remember { mutableStateOf(false) }
 
             Column(
                 modifier = modifier
@@ -605,6 +639,13 @@ abstract class ScreenController : IScreenController {
                         Text(stringResource(R.string.decrease_controls_alpha),color = onPrimaryColor,fontSize = 13.sp)
                     }
                 }
+                if (selectedButtonId != null) {
+                    Button(onClick = { showNumericEditor = true },
+                        contentPadding = ButtonDefaults.TextButtonContentPadding, colors = buttonColors) {
+                        Text("Edit numeric values", color = onPrimaryColor, fontSize = 13.sp)
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { onSizeChange(SCREEN_ITEMS_CHANGE_SIZE_OFFSET) },
                         contentPadding = ButtonDefaults.TextButtonContentPadding,colors = buttonColors) {
@@ -650,6 +691,20 @@ abstract class ScreenController : IScreenController {
                 }
             }
 
+            if (showNumericEditor && selectedButtonId != null) {
+                NumericValuesEditor(
+                    alpha = numericAlpha ?: "0.65",
+                    size = numericSize ?: "13",
+                    x = numericX ?: "0",
+                    y = numericY ?: "0",
+                    onApply = { a, size, x, y ->
+                        onNumericValuesApply(a, size, x, y)
+                        showNumericEditor = false
+                    },
+                    onDismiss = { showNumericEditor = false }
+                )
+            }
+
             if (showCustomViewsEditor) {
                 DrawCustomViewsEditor { customView ->
                     showCustomViewsEditor = false
@@ -674,6 +729,71 @@ abstract class ScreenController : IScreenController {
                 }
             }
         }
+    }
+
+    @Composable
+    private fun NumericValuesEditor(
+        alpha: String,
+        size: String,
+        x: String,
+        y: String,
+        onApply: (Float, Float, Float, Float) -> Unit,
+        onDismiss: () -> Unit
+    ) {
+        var alphaText by remember { mutableStateOf(alpha) }
+        var sizeText by remember { mutableStateOf(size) }
+        var xText by remember { mutableStateOf(x) }
+        var yText by remember { mutableStateOf(y) }
+        val keyboard = LocalSoftwareKeyboardController.current
+
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Edit control values") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @Composable
+                    fun numericField(label: String, value: String, update: (String) -> Unit) {
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = { input ->
+                                if (input.isEmpty() || input.matches(Regex("^\\\\d*(\\\\.\\\\d*)?$"))) update(input)
+                            },
+                            label = { Text(label) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = ComposeKeyboardType.Decimal,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { keyboard?.hide() })
+                        )
+                    }
+                    numericField("Alpha (0–1)", alphaText) { alphaText = it }
+                    numericField("Size (%)", sizeText) { sizeText = it }
+                    numericField("Position X (%)", xText) { xText = it }
+                    numericField("Position Y (%)", yText) { yText = it }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val a = alphaText.toFloatOrNull()
+                    val sizeValue = sizeText.toFloatOrNull()
+                    val xValue = xText.toFloatOrNull()
+                    val yValue = yText.toFloatOrNull()
+                    if (a != null && sizeValue != null && xValue != null && yValue != null) {
+                        keyboard?.hide()
+                        onApply(
+                            a.coerceIn(0f, 1f),
+                            (sizeValue / 100f).coerceIn(MIN_VIEW_SIZE, MAX_VIEW_SIZE),
+                            xValue.coerceIn(0f, 100f),
+                            yValue.coerceIn(0f, 100f)
+                        )
+                    }
+                }) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        )
     }
 
     @Composable
