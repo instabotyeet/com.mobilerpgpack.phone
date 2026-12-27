@@ -15,7 +15,6 @@ import org.koin.core.component.inject
 
 abstract class SDLKeyboard : KoinComponent, KeyboardListener, ExpandableStateListener {
     private var keyboardInputType : CustomKeyboardView.KeyboardType = DEFAULT_KEYBOARD_INPUT_TYPE
-    private var useReturnButton = false
     private var wasInit = false
     private var keyboardInputField : TextView? = null
     private var keyboardView : CustomisedKeyboardView? = null
@@ -31,12 +30,12 @@ abstract class SDLKeyboard : KoinComponent, KeyboardListener, ExpandableStateLis
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun showKeyboard(useReturnButton : Boolean = false,
                      keyboardInputType : CustomKeyboardView.KeyboardType = DEFAULT_KEYBOARD_INPUT_TYPE){
         if (keyboardInputField == null || keyboardView == null){
             return
         }
-        this.useReturnButton = useReturnButton
         if (!wasInit) {
             this.keyboardInputType = keyboardInputType
             setupKeyboard()
@@ -53,17 +52,19 @@ abstract class SDLKeyboard : KoinComponent, KeyboardListener, ExpandableStateLis
         onCharClicked(c)
     }
 
+    fun hideKeyboard() {
+        if (keyboardView?.isExpanded == true) {
+            keyboardView?.translateLayout()
+        }
+    }
+
     final override fun specialKeyClicked(key: KeyboardController.SpecialKey) {
         when (key) {
             KeyboardController.SpecialKey.DELETE,
             KeyboardController.SpecialKey.BACKSPACE -> onKeyDown(DELETE_SYMBOL_KEYCODE)
             KeyboardController.SpecialKey.BACK -> onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT)
             KeyboardController.SpecialKey.NEXT -> onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT)
-            KeyboardController.SpecialKey.DONE -> {
-                if (useReturnButton) {
-                    onKeyDown(KeyEvent.KEYCODE_ENTER)
-                }
-            }
+            KeyboardController.SpecialKey.DONE -> hideKeyboard()
             else -> {}
         }
     }

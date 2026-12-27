@@ -13,6 +13,7 @@ import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.KeyboardType
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.ShowSDLKeyboardButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.StickType
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3Dpad
+import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ConsoleButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ImageButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3MouseWheelButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3OnScreenStick
@@ -252,8 +253,7 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         sdlKeyEvent = KeyEvent.KEYCODE_P,
         showInQuickPanel = true
     ),
-    SDL3ImageButton(
-        "open_console",
+    SDL3ConsoleButton(
         EngineTypes.UZDoom,
         offsetXPercent = 0.35f,
         offsetYPercent = 0.51f,
@@ -716,8 +716,7 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         showInQuickPanel = true,
         controlsType = ControlsType.OnScreenStick
     ),
-    SDL3ImageButton(
-        "open_console",
+    SDL3ConsoleButton(
         EngineTypes.UZDoom,
         offsetXPercent = 0.35f,
         offsetYPercent = 0.51f,
