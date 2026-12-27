@@ -14,6 +14,7 @@ import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.ShowSDLKeyboardButto
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.StickType
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3Dpad
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ConsoleButton
+import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3AttackButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ImageButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3MouseWheelButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3OnScreenStick
@@ -262,14 +263,14 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         sdlKeyEvent = KeyEvent.KEYCODE_GRAVE,
         showInQuickPanel = true
     ),
-    SDL3ImageButton(
+    SDL3AttackButton(
         "attack",
         EngineTypes.UZDoom,
         offsetXPercent = 0.8f,
         offsetYPercent = 0.45f,
         sizePercent = 0.11f,
         buttonResId = R.drawable.attack_button,
-        sdlKeyEvent = KeyEvent.KEYCODE_ENTER,
+        sdlKeyEvent = KeyEvent.KEYCODE_CTRL_LEFT,
         ignoreOutOfBoundsTouchEvents = true,
         consumeTouchEventsByDefault = false
     ),
@@ -722,14 +723,14 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         showInQuickPanel = true,
         controlsType = ControlsType.OnScreenStick
     ),
-    SDL3ImageButton(
+    SDL3AttackButton(
         "attack",
         EngineTypes.UZDoom,
         offsetXPercent = 0.7f,
         offsetYPercent = 0.47f,
         sizePercent = 0.11f,
         buttonResId = R.drawable.attack_button,
-        sdlKeyEvent = KeyEvent.KEYCODE_ENTER,
+        sdlKeyEvent = KeyEvent.KEYCODE_CTRL_LEFT,
         controlsType = ControlsType.OnScreenStick,
         ignoreOutOfBoundsTouchEvents = true,
         consumeTouchEventsByDefault = false
