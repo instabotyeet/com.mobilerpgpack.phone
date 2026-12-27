@@ -24,6 +24,18 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Warmth", "lfx_warmth", -1.0, 1.0, 0.05, 2
 	Slider "Sharpen", "lfx_sharpen", 0.0, 1.5, 0.05, 2
 	StaticText " "
+	StaticText "Camera", 1
+	Option "Outside camera", "lfx_cam", "OnOff"
+	Command "Preset: top down", "lfx_cam true; lfx_cam_follow true; lfx_cam_pitch 70; lfx_cam_yaw 0; lfx_cam_distance 420; gl_billboard_mode 1"
+	Command "Preset: angled", "lfx_cam true; lfx_cam_follow true; lfx_cam_pitch 40; lfx_cam_yaw 0; lfx_cam_distance 260; gl_billboard_mode 0"
+	Command "Preset: side view", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 8; lfx_cam_yaw 90; lfx_cam_distance 360; gl_billboard_mode 0"
+	Option "Turn with the player", "lfx_cam_follow", "OnOff"
+	Slider "Tilt (looking down)", "lfx_cam_pitch", 0.0, 85.0, 5.0, 0
+	Slider "Direction", "lfx_cam_yaw", 0.0, 345.0, 15.0, 0
+	Slider "Distance", "lfx_cam_distance", 100.0, 1200.0, 20.0, 0
+	Option "Sprites face the camera", "gl_billboard_mode", "OnOff"
+	Option "See-through walls", "r_dithertransparency", "OnOff"
+	StaticText " "
 	StaticText "PBR materials", 1
 	Slider "PBR fill light (needs PBR textures)", "gles_pbr_fill", 0.0, 3.0, 0.1, 1
 }

@@ -1,13 +1,88 @@
 version "4.10"
 
-// a switched off effect costs nothing: its pass does not run
+// Visual effects and the third person camera of the Android launcher.
 class LauncherEffectsHandler : StaticEventHandler
 {
+	LauncherCamera cameras[MAXPLAYERS];
+
+	// a switched off effect costs nothing: its pass does not run
 	override void RenderOverlay(RenderEvent e)
 	{
 		let bodycam = CVar.FindCVar("lfx_bodycam");
 		let grade = CVar.FindCVar("lfx_grade");
 		PPShader.SetEnabled("LauncherBodycam", bodycam && bodycam.GetBool());
 		PPShader.SetEnabled("LauncherGrade", grade && grade.GetBool());
+	}
+
+	override void WorldTick()
+	{
+		for (int i = 0; i < MAXPLAYERS; i++)
+		{
+			if (playeringame[i] && players[i].mo) UpdateCamera(i);
+		}
+	}
+
+	private void UpdateCamera(int number)
+	{
+		PlayerPawn mo = players[number].mo;
+		Actor current = players[number].camera;
+
+		// a camera of the map or a mod (cutscenes) is left alone
+		if (current && current != mo && !(current is "LauncherCamera")) return;
+
+		if (!CVar.FindCVar("lfx_cam").GetBool())
+		{
+			if (current is "LauncherCamera") players[number].camera = mo;
+			if (cameras[number]) cameras[number].Destroy();
+			return;
+		}
+
+		bool fresh = !cameras[number];
+		if (fresh)
+		{
+			cameras[number] = LauncherCamera(Actor.Spawn("LauncherCamera", mo.pos));
+			if (!cameras[number]) return;
+		}
+		LauncherCamera cam = cameras[number];
+
+		double yaw = CVar.FindCVar("lfx_cam_yaw").GetFloat();
+		if (CVar.FindCVar("lfx_cam_follow").GetBool()) yaw += mo.angle;
+		double tilt = CVar.FindCVar("lfx_cam_pitch").GetFloat();
+		double distance = CVar.FindCVar("lfx_cam_distance").GetFloat();
+
+		Vector3 direction = (cos(yaw) * cos(tilt), sin(yaw) * cos(tilt), -sin(tilt));
+		Vector3 target = mo.pos + (0, 0, mo.height * 0.5) - direction * distance;
+
+		cam.SetOrigin(target, !fresh);
+		cam.A_SetAngle(yaw, fresh ? 0 : SPF_INTERPOLATE);
+		cam.A_SetPitch(tilt, fresh ? 0 : SPF_INTERPOLATE);
+		// the engine clips and fades walls from where the tracer stands
+		cam.tracer = mo;
+		players[number].camera = cam;
+	}
+}
+
+// allowed outside the map: the engine then draws the level as seen from there
+class LauncherCamera : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		+DONTSPLASH
+	}
+
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		SetViewPos((0, 0, 0), VPSF_ALLOWOUTOFBOUNDS | VPSF_ABSOLUTEOFFSET);
+	}
+
+	States
+	{
+	Spawn:
+		TNT1 A -1;
+		Stop;
 	}
 }

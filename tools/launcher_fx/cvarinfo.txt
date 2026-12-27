@@ -11,3 +11,9 @@ server float lfx_contrast = 1.08;
 server float lfx_saturation = 1.05;
 server float lfx_warmth = 0.0;
 server float lfx_sharpen = 0.3;
+
+server bool lfx_cam = false;
+server bool lfx_cam_follow = true;
+server float lfx_cam_pitch = 70.0;
+server float lfx_cam_yaw = 0.0;
+server float lfx_cam_distance = 420.0;
