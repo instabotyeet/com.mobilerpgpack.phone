@@ -1,0 +1,30 @@
+diff --git a/src/common/platform/posix/sdl/i_main.cpp b/src/common/platform/posix/sdl/i_main.cpp
+index 25b16f6..1828090 100644
+--- a/src/common/platform/posix/sdl/i_main.cpp
++++ b/src/common/platform/posix/sdl/i_main.cpp
+@@ -324,9 +324,12 @@ extern bool AppActive;
+ // written by the scripts, is only for the game thread)
+ static std::atomic<int> g_launcherMenuActive{MENU_Off};
+ 
++static std::atomic<bool> g_launcherConsole{false};
++
+ void I_PublishAndroidFrameState()
+ {
+ 	g_launcherMenuActive.store(menuactive, std::memory_order_relaxed);
++	g_launcherConsole.store(ConsoleState == c_down || ConsoleState == c_falling, std::memory_order_relaxed);
+ }
+ 
+ // JNA, called from the launcher's thread. JNA passes and reads a Java boolean as a 32 bit int: explicit ints here.
+@@ -347,6 +350,12 @@ int needToShowScreenControls() {
+     return g_launcherMenuActive.load(std::memory_order_relaxed) == MENU_Off ? 1 : 0;
+ }
+ __attribute__((used)) __attribute__((visibility("default")))
++int launcherUiState() {
++    // 0 the game, 1 a menu, 2 the console
++    if (g_launcherConsole.load(std::memory_order_relaxed)) return 2;
++    return g_launcherMenuActive.load(std::memory_order_relaxed) == MENU_Off ? 0 : 1;
++}
++__attribute__((used)) __attribute__((visibility("default")))
+ int needToInvokeMouseButtonsEvents(){
+     return g_launcherMenuActive.load(std::memory_order_relaxed) != MENU_Off ? 1 : 0;
+ }

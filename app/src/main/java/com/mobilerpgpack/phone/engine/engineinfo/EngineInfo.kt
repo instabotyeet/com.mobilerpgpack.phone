@@ -1,5 +1,9 @@
 package com.mobilerpgpack.phone.engine.engineinfo
 
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.LaunchedEffect
+import com.mobilerpgpack.phone.ui.screen.screencontrols.MenuPadState
+import com.mobilerpgpack.phone.ui.screen.screencontrols.MenuPad
 import android.annotation.SuppressLint
 import android.system.Os
 import android.view.Choreographer
@@ -93,6 +97,8 @@ abstract class EngineInfo(
     protected val pathToRootUserFolder: String get() = userFolder.absolutePath
     protected open val needToShowScreenControls : Boolean get() = needToShowScreenControls()
     protected open val commandLineParams : String = ""
+    /** What the engine shows: 0 the game, 1 a menu, 2 the console; null when it cannot tell. */
+    protected open val uiState : Int? get() = null
     protected abstract val pathToResource : String
     protected open val loadGL4ES : Boolean = true
     protected open val targetGLESVersion : Int = GLES_320_VERSION
@@ -336,6 +342,12 @@ abstract class EngineInfo(
 
                         controlsOverlayUI.setContent {
                             Theme {
+                                val state = MenuPadState.state.observeAsState(0).value
+                                LaunchedEffect(state) {
+                                    if (state == MenuPadState.CONSOLE) {
+                                        sdlKeyboard.showKeyboard(useReturnButton = true, keyboardInputType)
+                                    }
+                                }
                                 val hideScreenControls = rememberSaveable { hideScreenControls }
                                 val alwaysShowKeyboard =
                                     rememberSaveable { preferencesStorage.alwaysShowKeyboardButton.value!! }
@@ -370,6 +382,9 @@ abstract class EngineInfo(
                                         )
                                     }
                                 }
+                                if (state != 0 && !hideScreenControls) {
+                                    MenuPad(state) { sdlKeyboard.showKeyboard(useReturnButton = true, keyboardInputType) }
+                                }
                             }
                         }
                         sdlContainer.viewTreeObserver.removeOnGlobalLayoutListener(this)
@@ -378,11 +393,27 @@ abstract class EngineInfo(
 
                 val enableControlsAutoHidingFeature = preferencesStorage.autoHideScreenControls.value!! && !hideScreenControls
 
-                if (enableControlsAutoHidingFeature) {
+                MenuPadState.state.value = 0
+                if (uiState != null) {
+                    hideOnScreenControlsMutableState.value = false
+                    mainThreadScope.launch { followUiState() }
+                } else if (enableControlsAutoHidingFeature) {
                     hideOnScreenControlsMutableState.value = false
                     mainThreadScope.launch { changeScreenControlsVisibility() }
                 }
             }
+        }
+    }
+
+    // in a menu or the console the game's buttons make way for the few that are of use there
+    private suspend fun followUiState() {
+        while (currentCoroutineContext().isActive) {
+            val state = uiState ?: 0
+            if (state != MenuPadState.state.value) {
+                MenuPadState.state.value = state
+                hideOnScreenControlsMutableState.value = state != 0
+            }
+            delay(100L)
         }
     }
 

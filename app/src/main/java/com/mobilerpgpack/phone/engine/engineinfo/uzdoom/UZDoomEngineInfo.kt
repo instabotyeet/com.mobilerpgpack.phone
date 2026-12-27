@@ -48,6 +48,9 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
         ".PK3", ".ipk3",".IPK3")
     override val loadGL4ES = false
 
+    private external fun launcherUiState() : Int
+    override val uiState : Int get() = launcherUiState()
+
     private external fun UpdateGLLiteShaderState(enableLightShaders : Boolean)
     private external fun UpdateHarmGLESVersion(glesVersion : Int)
     private external fun setPathsToFolders (pathToUserFolder : String, pathToCacheFolder : String)

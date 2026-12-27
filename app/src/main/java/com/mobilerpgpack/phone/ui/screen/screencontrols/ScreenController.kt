@@ -411,7 +411,8 @@ abstract class ScreenController : IScreenController {
             }
         }
 
-        if (inGame && hideOnScreenControls){
+        // the menu pad has its own keyboard and back buttons
+        if (inGame && hideOnScreenControls && MenuPadState.state.getComposableValue(0) == 0){
             // not in the composition itself: setting the LiveData there recomposed while composing
             LaunchedEffect(Unit) {
                 this@ScreenController.isEditMode = false
