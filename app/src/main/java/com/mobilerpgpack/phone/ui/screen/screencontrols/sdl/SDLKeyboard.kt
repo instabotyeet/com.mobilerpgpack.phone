@@ -61,7 +61,13 @@ abstract class SDLKeyboard : KoinComponent, KeyboardListener, ExpandableStateLis
             KeyboardController.SpecialKey.NEXT -> onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT)
             KeyboardController.SpecialKey.DONE -> {
                 if (useReturnButton) {
+                    // Submit the current console command first, then collapse the custom keyboard.
                     onKeyDown(KeyEvent.KEYCODE_ENTER)
+                    keyboardView?.let { view ->
+                        if (view.isExpanded) {
+                            view.translateLayout()
+                        }
+                    }
                 }
             }
             else -> {}
