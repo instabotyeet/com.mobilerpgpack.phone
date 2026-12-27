@@ -18,4 +18,18 @@ HardwareShader PostProcess Scene
 	Uniform float Saturation = cvar lfx_saturation
 	Uniform float Warmth = cvar lfx_warmth
 	Uniform float Sharpen = cvar lfx_sharpen
+	Uniform float Tint = cvar lfx_tint
+	Uniform float Shadows = cvar lfx_shadows
+	Uniform float Midtones = cvar lfx_midtones
+	Uniform float Highlights = cvar lfx_highlights
+	Uniform float Tonemap = cvar lfx_tonemap
+	Uniform float Vibrance = cvar lfx_vibrance
+	Uniform float ShadowHue = cvar lfx_shadowhue
+	Uniform float ShadowTone = cvar lfx_shadowtone
+	Uniform float HighHue = cvar lfx_highhue
+	Uniform float HighTone = cvar lfx_hightone
+	Uniform float Clarity = cvar lfx_clarity
+	Uniform float Bloom = cvar lfx_bloom
+	Uniform float BloomStart = cvar lfx_bloomstart
+	Uniform float Fade = cvar lfx_fade
 }

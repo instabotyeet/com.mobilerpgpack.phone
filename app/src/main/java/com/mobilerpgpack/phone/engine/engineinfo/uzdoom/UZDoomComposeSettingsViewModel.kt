@@ -47,6 +47,16 @@ class UZDoomComposeSettingsViewModel : IniViewModel(){
     val pbrAoAsLiveData by lazy { uzDoomIni.getFloatValue(PBR_AO, 1f) }
     val pbrEnvContrastAsLiveData by lazy { uzDoomIni.getFloatValue(PBR_ENV_CONTRAST, 1f) }
 
+    val pbrReliefAsLiveData by lazy { uzDoomIni.getFloatValue(PBR_RELIEF, 1f) }
+    val pbrAmbientAsLiveData by lazy { uzDoomIni.getFloatValue(PBR_AMBIENT, 1f) }
+
+    var pbrRelief: Float
+        get() = pbrReliefAsLiveData.value ?: 1f
+        set(value) = uzDoomIni.setValue(PBR_RELIEF, value.coerceIn(0f, 4f))
+    var pbrAmbient: Float
+        get() = pbrAmbientAsLiveData.value ?: 1f
+        set(value) = uzDoomIni.setValue(PBR_AMBIENT, value.coerceIn(0f, 3f))
+
     val useOpenGLESRender get() = renderAPI == UZDoomRenderAPI.OpenGLES
 
     var renderAPI : UZDoomRenderAPI
@@ -85,7 +95,7 @@ class UZDoomComposeSettingsViewModel : IniViewModel(){
         set(value) = uzDoomIni.setValue(PBR_METAL, value.coerceIn(0f, 3f))
     var pbrAo: Float
         get() = pbrAoAsLiveData.value ?: 1f
-        set(value) = uzDoomIni.setValue(PBR_AO, value.coerceIn(0f, 2.25f))
+        set(value) = uzDoomIni.setValue(PBR_AO, value.coerceIn(0f, 3f))
     var pbrEnvContrast: Float
         get() = pbrEnvContrastAsLiveData.value ?: 1f
         set(value) = uzDoomIni.setValue(PBR_ENV_CONTRAST, value.coerceIn(0.25f, 3f))
@@ -99,6 +109,8 @@ class UZDoomComposeSettingsViewModel : IniViewModel(){
         pbrMetal = 1f
         pbrAo = 1f
         pbrEnvContrast = 1f
+        pbrRelief = 1f
+        pbrAmbient = 1f
     }
 
     // Selaco loads the mods (-file, its Mods folder) only with enablemods on (d_main.cpp). Off by default, and
@@ -132,6 +144,8 @@ class UZDoomComposeSettingsViewModel : IniViewModel(){
         private const val PBR_FILL = "GlobalSettings.gles_pbr_fill"
         private const val PBR_METAL = "GlobalSettings.r_pbr_metal"
         private const val PBR_AO = "GlobalSettings.r_pbr_ao"
+        private const val PBR_RELIEF = "GlobalSettings.r_pbr_relief"
+        private const val PBR_AMBIENT = "GlobalSettings.r_pbr_ambient"
         private const val PBR_ENV_CONTRAST = "GlobalSettings.r_pbr_envcontrast"
         const val PREFERRED_RENDER_API = "GlobalSettings.vid_preferbackend"
     }

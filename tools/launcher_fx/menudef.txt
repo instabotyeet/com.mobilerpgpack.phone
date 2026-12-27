@@ -1,3 +1,74 @@
+OptionValue "LauncherTonemap"
+{
+	0, "Off"
+	1, "ACES"
+	2, "Filmic"
+	3, "Soft"
+}
+
+OptionMenu "LauncherGradeMenu"
+{
+	Title "Colour grading"
+	Option "Colour grading", "lfx_grade", "OnOff"
+	StaticText " "
+	StaticText "Looks", 1
+	SafeCommand "Look: Neutral", "lfx_grade true; lfx_exposure 1; lfx_contrast 1.08; lfx_saturation 1.05; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows 0.0; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 0.0; lfx_vibrance 0.0; lfx_shadowhue 210.0; lfx_shadowtone 0.0; lfx_highhue 35.0; lfx_hightone 0.0; lfx_clarity 0.0; lfx_bloom 0.0; lfx_bloomstart 0.7; lfx_fade 0.0"
+	SafeCommand "Look: Cinematic", "lfx_grade true; lfx_exposure 1.15; lfx_contrast 1.2; lfx_saturation 1.05; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows 0.0; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 1; lfx_vibrance 0.0; lfx_shadowhue 210.0; lfx_shadowtone 0.35; lfx_highhue 35.0; lfx_hightone 0.25; lfx_clarity 0.3; lfx_bloom 0.35; lfx_bloomstart 0.7; lfx_fade 0.0"
+	SafeCommand "Look: Horror", "lfx_grade true; lfx_exposure 0.85; lfx_contrast 1.35; lfx_saturation 0.55; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows -0.25; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 0.0; lfx_vibrance 0.0; lfx_shadowhue 190; lfx_shadowtone 0.4; lfx_highhue 35.0; lfx_hightone 0.0; lfx_clarity 0.6; lfx_bloom 0.0; lfx_bloomstart 0.7; lfx_fade 0.0"
+	SafeCommand "Look: Vivid", "lfx_grade true; lfx_exposure 1; lfx_contrast 1.2; lfx_saturation 1.2; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows 0.0; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 0.0; lfx_vibrance 0.6; lfx_shadowhue 210.0; lfx_shadowtone 0.0; lfx_highhue 35.0; lfx_hightone 0.0; lfx_clarity 0.4; lfx_bloom 0.5; lfx_bloomstart 0.7; lfx_fade 0.0"
+	SafeCommand "Look: Retro", "lfx_grade true; lfx_exposure 1; lfx_contrast 1.08; lfx_saturation 0.85; lfx_warmth 0.35; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows 0.0; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 0.0; lfx_vibrance 0.0; lfx_shadowhue 260; lfx_shadowtone 0.25; lfx_highhue 45; lfx_hightone 0.3; lfx_clarity 0.0; lfx_bloom 0.0; lfx_bloomstart 0.7; lfx_fade 0.5"
+	SafeCommand "Look: Noir", "lfx_grade true; lfx_exposure 1.2; lfx_contrast 1.5; lfx_saturation 0; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows -0.15; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 2; lfx_vibrance 0.0; lfx_shadowhue 210.0; lfx_shadowtone 0.0; lfx_highhue 35.0; lfx_hightone 0.0; lfx_clarity 0.7; lfx_bloom 0.0; lfx_bloomstart 0.7; lfx_fade 0.0"
+	StaticText " "
+	StaticText "Light", 1
+	Slider "Exposure", "lfx_exposure", 0.3, 2.5, 0.05, 2
+	Slider "Contrast", "lfx_contrast", 0.5, 2.0, 0.02, 2
+	Option "Tone mapping", "lfx_tonemap", "LauncherTonemap"
+	Slider "Shadows", "lfx_shadows", -1, 1, 0.05, 2
+	Slider "Midtones", "lfx_midtones", 0.5, 2, 0.05, 2
+	Slider "Highlights", "lfx_highlights", -1, 1, 0.05, 2
+	StaticText " "
+	StaticText "Colour", 1
+	Slider "Saturation", "lfx_saturation", 0.0, 2.0, 0.05, 2
+	Slider "Warmth", "lfx_warmth", -1.0, 1.0, 0.05, 2
+	Slider "Tint (green/magenta)", "lfx_tint", -1, 1, 0.05, 2
+	Slider "Vibrance", "lfx_vibrance", -1, 1, 0.05, 2
+	Slider "Shadow colour (hue)", "lfx_shadowhue", 0, 360, 5, 0
+	Slider "Shadow colour amount", "lfx_shadowtone", 0, 1, 0.05, 2
+	Slider "Highlight colour (hue)", "lfx_highhue", 0, 360, 5, 0
+	Slider "Highlight colour amount", "lfx_hightone", 0, 1, 0.05, 2
+	StaticText " "
+	StaticText "Detail and film", 1
+	Slider "Sharpen", "lfx_sharpen", 0.0, 1.5, 0.05, 2
+	Slider "Clarity", "lfx_clarity", -0.5, 1.5, 0.05, 2
+	Slider "Bloom around lights", "lfx_bloom", 0, 1.5, 0.05, 2
+	Slider "Bloom starts at brightness", "lfx_bloomstart", 0.3, 1, 0.05, 2
+	Slider "Faded film", "lfx_fade", 0, 1, 0.05, 2
+}
+
+OptionMenu "LauncherPBRMenu"
+{
+	Title "PBR materials"
+	StaticText "Only textures with PBR materials change"
+	StaticText " "
+	SafeCommand "Preset: Default", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1"
+	SafeCommand "Preset: Glossy", "r_pbr_light 1; r_pbr_reflect 0.8; r_pbr_shine 2; r_pbr_rough 0.5; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1"
+	SafeCommand "Preset: Wet", "r_pbr_light 1; r_pbr_reflect 1.2; r_pbr_shine 2.5; r_pbr_rough 0.25; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 0.7; gles_pbr_fill 1"
+	SafeCommand "Preset: Metal", "r_pbr_light 1; r_pbr_reflect 1.4; r_pbr_shine 1.5; r_pbr_rough 0.45; r_pbr_metal 2; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1"
+	SafeCommand "Preset: Matte", "r_pbr_light 1; r_pbr_reflect 0; r_pbr_shine 0.5; r_pbr_rough 1.6; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1"
+	SafeCommand "Preset: Strong relief", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 2.5; r_pbr_ao 2; r_pbr_ambient 1; gles_pbr_fill 2"
+	StaticText " "
+	Slider "Fill light", "gles_pbr_fill", 0, 4.5, 0.1, 2
+	Slider "Strength of lights", "r_pbr_light", 0, 12, 0.25, 2
+	Slider "Surrounding light", "r_pbr_ambient", 0, 3, 0.1, 2
+	Slider "Relief depth", "r_pbr_relief", 0, 4, 0.1, 2
+	Slider "Crevice shadows", "r_pbr_ao", 0, 3, 0.1, 2
+	Slider "Highlight", "r_pbr_shine", 0, 7.5, 0.25, 2
+	Slider "Fake reflection", "r_pbr_reflect", 0, 4.5, 0.1, 2
+	Slider "Roughness (low = glossy)", "r_pbr_rough", 0.1, 3, 0.05, 2
+	Slider "Metallic strength", "r_pbr_metal", 0, 3, 0.05, 2
+	Slider "Reflection contrast", "r_pbr_envcontrast", 0.25, 3, 0.05, 2
+}
+
 AddOptionMenu "OptionsMenu"
 {
 	Submenu "Visual Effects (Launcher)", "LauncherEffectsMenu"
@@ -16,14 +87,7 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Dark corners", "lfx_vignette", 0.0, 1.0, 0.05, 2
 	Slider "Film grain", "lfx_grain", 0.0, 0.25, 0.01, 2
 	StaticText " "
-	StaticText "Colour grading", 1
-	Option "Colour grading", "lfx_grade", "OnOff"
-	Slider "Exposure", "lfx_exposure", 0.5, 2.0, 0.05, 2
-	Slider "Contrast", "lfx_contrast", 0.5, 1.8, 0.02, 2
-	Slider "Saturation", "lfx_saturation", 0.0, 2.0, 0.05, 2
-	Slider "Warmth", "lfx_warmth", -1.0, 1.0, 0.05, 2
-	Slider "Sharpen", "lfx_sharpen", 0.0, 1.5, 0.05, 2
-	StaticText " "
+		StaticText " "
 	StaticText "Camera", 1
 	Option "Outside camera", "lfx_cam", "OnOff"
 	Command "Preset: top down", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 70; lfx_cam_yaw 90; lfx_cam_distance 420; gl_billboard_mode 1"
@@ -54,15 +118,6 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Wall height left standing (0 = none)", "lfx_cut_height", 0.0, 160.0, 8.0, 0
 	Option "See-through walls (dithered, walls left full)", "r_dithertransparency", "OnOff"
 	StaticText " "
-	StaticText "PBR materials", 1
-	Slider "PBR fill light (needs PBR textures)", "gles_pbr_fill", 0.0, 4.5, 0.1, 1
-	Slider "Strength of lights on PBR", "r_pbr_light", 0.0, 12.0, 0.25, 2
-	Slider "Fake reflection", "r_pbr_reflect", 0.0, 4.5, 0.1, 1
-	Slider "Highlight", "r_pbr_shine", 0.0, 7.5, 0.25, 2
-	Slider "Roughness (low = glossy)", "r_pbr_rough", 0.1, 3.0, 0.05, 2
-Slider "Metallic strength", "r_pbr_metal", 0.0, 3.0, 0.05, 2
-Slider "Ambient occlusion strength", "r_pbr_ao", 0.0, 2.25, 0.05, 2
-Slider "Environment contrast", "r_pbr_envcontrast", 0.25, 3.0, 0.05, 2
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
 	StaticText " "
 	StaticText "Floor reflections", 1
@@ -78,4 +133,11 @@ Slider "Environment contrast", "r_pbr_envcontrast", 0.25, 3.0, 0.05, 2
 	Slider "Pulse speed", "lfx_glow_speed", 0.1, 3.0, 0.1, 1
 	Slider "Item grows and shrinks", "lfx_glow_breathe", 0.0, 0.4, 0.02, 2
 	Slider "Range", "lfx_glow_range", 128.0, 2048.0, 64.0, 0
+	StaticText " "
+	Submenu "PBR materials...", "LauncherPBRMenu"
+	Submenu "Colour grading...", "LauncherGradeMenu"
+	StaticText " "
+	StaticText "Screen recording", 1
+	SafeCommand "Hide the game HUD and crosshair", "screenblocks 12; crosshair 0"
+	SafeCommand "Show the game HUD", "screenblocks 10; crosshair 1"
 }

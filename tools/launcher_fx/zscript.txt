@@ -208,6 +208,7 @@ class LauncherGlow : Actor
 {
 	Inventory item;
 	Vector2 itemScale;
+	bool crowded;
 
 	Default
 	{
@@ -238,7 +239,7 @@ class LauncherGlow : Actor
 		if (size >= 1)
 		{
 			A_AttachLight("lfxglow", DynamicLight.PulseLight, shade, int(size * 0.6), int(size),
-				DYNAMICLIGHT.LF_ATTENUATE, (0, 0, 8), 1.0 / max(0.1, CVar.FindCVar("lfx_glow_speed").GetFloat()));
+				DYNAMICLIGHT.LF_ATTENUATE | DYNAMICLIGHT.LF_DONTLIGHTACTORS, (0, 0, 8), 1.0 / max(0.1, CVar.FindCVar("lfx_glow_speed").GetFloat()));
 		}
 	}
 
@@ -265,6 +266,18 @@ class LauncherGlow : Actor
 		double halo = CVar.FindCVar("lfx_glow_size").GetFloat() * (1.0 + 0.25 * wave);
 		A_SetScale(halo);
 		alpha = clamp(CVar.FindCVar("lfx_glow_strength").GetFloat() * (0.85 + 0.15 * wave), 0.0, 1.0);
+		// the halo adds light over whatever is there: give way to a monster standing at the item
+		if (level.maptime % 4 == 0)
+		{
+			crowded = false;
+			let it = BlockThingsIterator.Create(item, 40 * halo + 24);
+			while (it.Next())
+			{
+				Actor other = it.thing;
+				if (other && other.bIsMonster && other.health > 0 && item.Distance2D(other) < 32 * halo + other.radius) crowded = true;
+			}
+		}
+		if (crowded) alpha = 0;
 		double breathe = 1.0 + CVar.FindCVar("lfx_glow_breathe").GetFloat() * wave;
 		item.scale = itemScale * breathe;
 		Super.Tick();

@@ -102,6 +102,9 @@ abstract class ScreenController : IScreenController {
 
     private val _isEditMode = MutableLiveData (false)
 
+    // for screen recording: the controls are not drawn but still take touches. The editor shows them.
+    private val _invisibleControls = MutableLiveData (false)
+
     final override val activeViewsToDraw: Collection<IScreenControlsView> get() = _activeViewsToDraw
 
     final override var showScreenControls : Boolean
@@ -425,7 +428,7 @@ abstract class ScreenController : IScreenController {
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .size(getViewSize(0.075f))
-                        .safeAlpha(0.5f)
+                        .safeAlpha(if (_invisibleControls.getComposableValue(false)) 0f else 0.5f)
                         .minimumInteractiveComponentSize()
                         .padding(start = 8.dp, top = 8.dp)
                         .onTouchDown(isEditMode) {
@@ -442,7 +445,7 @@ abstract class ScreenController : IScreenController {
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .size(getViewSize(0.065f))
-                            .safeAlpha(0.5f)
+                            .safeAlpha(if (_invisibleControls.getComposableValue(false)) 0f else 0.5f)
                             .minimumInteractiveComponentSize()
                             .padding(end = 8.dp, top = 8.dp)
                             .onTouchDown(isEditMode) {
@@ -487,7 +490,9 @@ abstract class ScreenController : IScreenController {
         val currentIsSelected by rememberUpdatedState(isSelected)
         val currentOnClick by rememberUpdatedState(onClick)
         val currentOnDragEnd by rememberUpdatedState(onDragEnd)
-        val alpha = viewState.alpha.getComposableValue()
+        val invisible = _invisibleControls.getComposableValue(false)
+        val savedAlpha = viewState.alpha.getComposableValue()
+        val alpha = if (invisible && inGame && !isEditMode) 0f else savedAlpha
         val color = if (isSelected && isEditMode) selectedViewBackgroundColor else Color.Transparent
         val shape = remember { RoundedCornerShape(8.dp) }
 
@@ -608,6 +613,11 @@ abstract class ScreenController : IScreenController {
                         TextButton(onClick = { showViewEditor = true }) {
                             Text("OPTIONS", color = Color.White, fontSize = 13.sp)
                         }
+                    }
+                    val invisible = _invisibleControls.getComposableValue(false)
+                    TextButton(onClick = { _invisibleControls.value = !invisible }) {
+                        Text(if (invisible) "INVISIBLE: ON" else "INVISIBLE: OFF",
+                            color = if (invisible) Color.Yellow else Color.White, fontSize = 13.sp)
                     }
                     TextButton(onClick = onReset) {
                         Text("RESET", color = Color.White, fontSize = 13.sp)
