@@ -13,6 +13,7 @@ import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.KeyboardType
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.ShowSDLKeyboardButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.StickType
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3Dpad
+import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ConsoleButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ImageButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3MouseWheelButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3OnScreenStick
@@ -251,7 +252,7 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         sdlKeyEvent = KeyEvent.KEYCODE_P,
         showInQuickPanel = true
     ),
-    SDL3ImageButton(
+    SDL3ConsoleButton(
         "open_console",
         EngineTypes.UZDoom,
         offsetXPercent = 0.35f,
@@ -433,7 +434,8 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         offsetXPercent = 0.75f,
         offsetYPercent = 0.15f,
         sizePercent = 0.08f,
-        buttonResId = R.drawable.keyboard
+        buttonResId = R.drawable.keyboard,
+        useReturnButton = true
     ),
     UpdateScreenControlsVisibilityImageButton(
         EngineTypes.UZDoom,
@@ -709,7 +711,7 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         showInQuickPanel = true,
         controlsType = ControlsType.OnScreenStick
     ),
-    SDL3ImageButton(
+    SDL3ConsoleButton(
         "open_console",
         EngineTypes.UZDoom,
         offsetXPercent = 0.35f,
@@ -910,7 +912,8 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         offsetYPercent = 0.15f,
         sizePercent = 0.08f,
         buttonResId = R.drawable.keyboard,
-        controlsType = ControlsType.OnScreenStick
+        controlsType = ControlsType.OnScreenStick,
+        useReturnButton = true
     ),
     UpdateScreenControlsVisibilityImageButton(
         EngineTypes.UZDoom,
