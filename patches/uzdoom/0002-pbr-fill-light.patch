@@ -64,7 +64,7 @@ index 2030b80..5041a4a 100644
 +CUSTOM_CVAR(Float, gles_pbr_fill, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 +{
 +	if (self < 0.f) self = 0.f;
-+	else if (self > 3.f) self = 3.f;
++	else if (self > 4.5f) self = 4.5f;
 +}
 +
  namespace OpenGLESRenderer
