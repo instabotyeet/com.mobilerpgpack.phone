@@ -12,16 +12,25 @@ class SDL3Dpad(
     offsetYPercent: Float = 0f,
     sizePercent: Float = 0.25f,
     defaultViewRenderRule: ViewRenderRule = ViewRenderRule.Default,
-    controlsType: ControlsType = ControlsType.Default,isDeleted : Boolean = false,
-    consumeTouchEventsByDefault : Boolean = true,
-    ignoreOutOfBoundsTouchEvents : Boolean = false,
-    showInQuickPanel : Boolean = false,
-    viewId: String = "dpad") :
-    Dpad(engineType, offsetXPercent, offsetYPercent, sizePercent,
-        defaultViewRenderRule = defaultViewRenderRule, controlsType, isDeleted,
-        viewId = viewId,
-        consumeTouchEventsByDefault, ignoreOutOfBoundsTouchEvents, showInQuickPanel) {
-
+    controlsType: ControlsType = ControlsType.Default,
+    isDeleted: Boolean = false,
+    consumeTouchEventsByDefault: Boolean = true,
+    ignoreOutOfBoundsTouchEvents: Boolean = false,
+    showInQuickPanel: Boolean = false,
+    viewId: String = "dpad"
+) : Dpad(
+    engineType = engineType,
+    offsetXPercent = offsetXPercent,
+    offsetYPercent = offsetYPercent,
+    sizePercent = sizePercent,
+    viewId = viewId,
+    defaultViewRenderRule = defaultViewRenderRule,
+    controlsType = controlsType,
+    isDeleted = isDeleted,
+    consumeTouchEventsByDefault = consumeTouchEventsByDefault,
+    ignoreOutOfBoundsTouchEvents = ignoreOutOfBoundsTouchEvents,
+    showInQuickPanel = showInQuickPanel
+) {
     override fun onTouchDown(keyCode: Int) = onNativeKeyDown(keyCode)
 
     override fun onTouchUp(keyCode: Int) = onNativeKeyUp(keyCode)
