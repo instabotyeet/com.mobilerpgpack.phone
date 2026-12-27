@@ -15,6 +15,7 @@ import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.StickType
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3Dpad
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ConsoleButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ImageButton
+import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3MouseImageButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3MouseWheelButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3OnScreenStick
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3RadialWheel
@@ -38,7 +39,16 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         offsetXPercent = 0.24f,
         offsetYPercent = 0.6f,
         sizePercent = 0.16f,
-        isDeleted = true
+        viewId = "uzdoom_navigation_dpad"
+    ),
+    SDL3ImageButton(
+        "menu_select",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.24f,
+        offsetYPercent = 0.79f,
+        sizePercent = 0.06f,
+        buttonResId = R.drawable.select,
+        sdlKeyEvent = KeyEvent.KEYCODE_ENTER
     ),
     SDL3OnScreenStick(
         engineType = EngineTypes.UZDoom,
@@ -442,6 +452,16 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         sizePercent = 0.05f,
         buttonResId = R.drawable.keyboard
     ),
+    SDL3MouseImageButton(
+        "menu_mouse_toggle",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.75f,
+        offsetYPercent = 0.03f,
+        sizePercent = 0.05f,
+        sdlKeyEvent = 1,
+        buttonResId = R.drawable.mouse,
+        useToggle = true
+    ),
     UpdateScreenControlsVisibilityImageButton(
         EngineTypes.UZDoom,
         offsetXPercent = 0.62f,
@@ -471,6 +491,17 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         offsetXPercent = 0.03f,
         offsetYPercent = 0.16f,
         sizePercent = 0.16f,
+        controlsType = ControlsType.OnScreenStick,
+        viewId = "uzdoom_navigation_dpad"
+    ),
+    SDL3ImageButton(
+        "menu_select",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.22f,
+        offsetYPercent = 0.21f,
+        sizePercent = 0.06f,
+        buttonResId = R.drawable.select,
+        sdlKeyEvent = KeyEvent.KEYCODE_ENTER,
         controlsType = ControlsType.OnScreenStick
     ),
     SDL3OnScreenStick(
@@ -916,6 +947,17 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         offsetYPercent = 0.15f,
         sizePercent = 0.08f,
         buttonResId = R.drawable.keyboard,
+        controlsType = ControlsType.OnScreenStick
+    ),
+    SDL3MouseImageButton(
+        "menu_mouse_toggle",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.85f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.08f,
+        sdlKeyEvent = 1,
+        buttonResId = R.drawable.mouse,
+        useToggle = true,
         controlsType = ControlsType.OnScreenStick
     ),
     UpdateScreenControlsVisibilityImageButton(

@@ -15,9 +15,11 @@ class SDL3Dpad(
     controlsType: ControlsType = ControlsType.Default,isDeleted : Boolean = false,
     consumeTouchEventsByDefault : Boolean = true,
     ignoreOutOfBoundsTouchEvents : Boolean = false,
-    showInQuickPanel : Boolean = false) :
+    showInQuickPanel : Boolean = false,
+    viewId: String = "dpad") :
     Dpad(engineType, offsetXPercent, offsetYPercent, sizePercent,
         defaultViewRenderRule = defaultViewRenderRule, controlsType, isDeleted,
+        viewId = viewId,
         consumeTouchEventsByDefault, ignoreOutOfBoundsTouchEvents, showInQuickPanel) {
 
     override fun onTouchDown(keyCode: Int) = onNativeKeyDown(keyCode)

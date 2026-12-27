@@ -45,6 +45,7 @@ abstract class Dpad(
     private val offsetXPercent: Float = 0f,
     private val offsetYPercent: Float = 0f,
     private val sizePercent: Float = 0.25f,
+    viewId: String = "dpad",
     defaultViewRenderRule: ViewRenderRule = ViewRenderRule.Default,
     controlsType: ControlsType = ControlsType.Default,isDeleted : Boolean = false,
     consumeTouchEventsByDefault : Boolean = true,
@@ -97,7 +98,7 @@ abstract class Dpad(
         )
         dpadButtons = buttons
         dpadButtonState = ViewState(
-            DPAD_ID,
+            viewId,
             engineType,
             offsetXPercent = offsetXPercent,
             offsetYPercent = offsetYPercent,
