@@ -28,12 +28,13 @@ class Ini(pathToFile: String, removeSpacesBetweenSeparator: Boolean = false) : K
         }.booleanValue
     }
 
-    fun getFloatValue(key: String): LiveData<Float> {
+    fun getFloatValue(key: String, defaultValue: Float = 0f): LiveData<Float> {
         ensureLoaded()
 
         return iniValues.getOrPut(key) {
             IniValue().apply {
-                floatValue.value = readString(key)?.toFloatOrNull() ?: 0f
+                floatDefault = defaultValue
+                floatValue.value = readString(key)?.toFloatOrNull() ?: defaultValue
                 iniValueType = IniValueType.Float
             }
         }.floatValue
@@ -123,7 +124,7 @@ class Ini(pathToFile: String, removeSpacesBetweenSeparator: Boolean = false) : K
 
         iniValues.values.forEach {
             it.apply {
-                floatValue.value = 0f
+                floatValue.value = floatDefault
                 intValue.value = 0
                 stringValue.value = ""
                 booleanValue.value = false
@@ -189,7 +190,7 @@ class Ini(pathToFile: String, removeSpacesBetweenSeparator: Boolean = false) : K
             if (stored != null) {
                 iniValue.apply {
                     when (iniValueType) {
-                        IniValueType.Float -> floatValue.value = stored.toFloatOrNull() ?: 0f
+                        IniValueType.Float -> floatValue.value = stored.toFloatOrNull() ?: iniValue.floatDefault
                         IniValueType.String -> stringValue.value = stored
                         IniValueType.Int -> intValue.value = stored.toIntOrNull() ?: 0
                         IniValueType.Boolean -> booleanValue.value = parseBooleanLoose(stored)
@@ -322,6 +323,7 @@ class Ini(pathToFile: String, removeSpacesBetweenSeparator: Boolean = false) : K
     }
 
     private class IniValue {
+        var floatDefault: Float = 0f
         val floatValue = MutableLiveData(0f)
         val stringValue = MutableLiveData("")
         val intValue = MutableLiveData(0)

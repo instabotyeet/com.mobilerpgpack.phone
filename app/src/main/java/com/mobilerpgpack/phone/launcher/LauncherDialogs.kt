@@ -126,7 +126,7 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
                 Text("No mods yet.", color = secondary)
             }
         } else {
-            Text("Long press and drag to reorder. Lower in the list wins.", color = secondary, fontSize = 11.sp)
+            Text("Drag the grip to reorder. Lower in the list wins.", color = secondary, fontSize = 11.sp)
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -140,7 +140,6 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (dragging) Color(0xFF76271F) else row)
-                                .longPressDraggableHandle()
                                 .padding(start = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -153,6 +152,13 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
                             TextButton(onClick = { onChange(currentMods.value - path) }) {
                                 Text("REMOVE", color = accent, fontSize = 11.sp)
                             }
+                            Text(
+                                "⠿",
+                                modifier = Modifier.draggableHandle().padding(horizontal = 12.dp, vertical = 8.dp),
+                                color = Color(0xFFD5DCE4),
+                                fontSize = 25.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
