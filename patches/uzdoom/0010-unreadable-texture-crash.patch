@@ -1,0 +1,13 @@
+diff --git a/src/common/textures/texturemanager.cpp b/src/common/textures/texturemanager.cpp
+index 33d19ba..076a7a9 100644
+--- a/src/common/textures/texturemanager.cpp
++++ b/src/common/textures/texturemanager.cpp
+@@ -718,7 +718,7 @@ FTextureID FTextureManager::CheckForTexture (const char *name, ETextureType uset
+ 				if (tex != NULL) return tex->GetID();
+ 				if (flags & TEXMAN_DontCreate) return FTextureID(-1);	// we only want to check, there's no need to create a texture if we don't have one yet.
+ 				tex = MakeGameTexture(CreateTextureFromLump(lump), name, ETextureType::Override);
+-				if(strchr(name, '/')) tex->setFullNameTexture();
++				if (tex != NULL && strchr(name, '/')) tex->setFullNameTexture();	// MakeGameTexture returns NULL for unreadable images
+ 				if (tex != NULL)
+ 				{
+ 					tex->AddAutoMaterials();
