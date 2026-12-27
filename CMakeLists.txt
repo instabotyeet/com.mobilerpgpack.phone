@@ -386,7 +386,7 @@ include_directories("${APP_ROOT_DIR}/AndroidGraphicsLayer/include")
 
 set(SQUISH_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/app/src/main/jni/libsquish/lib/include")
 
-# ASTC LDR texture compression for the engines (Arx Libertatis, UZDoom, RBDOOM-3-BFG, openPR06, Doom 64, Wolfenstein RPG,
+# ASTC LDR texture compression for the engines (Arx Libertatis, UZDoom, RBDOOM-3-BFG, Doom 64, Wolfenstein RPG,
 # Doom II RPG): the astctex target
 # (ARM's astc-encoder, submodule astcencsources/astc-encoder); before the engines, which link it
 add_subdirectory("${APP_ROOT_DIR}/astcencsources")
@@ -404,8 +404,6 @@ add_subdirectory("${APP_ROOT_DIR}/widelands")
 add_subdirectory("${APP_ROOT_DIR}/Vanilla-Conquer")
 add_subdirectory("${APP_ROOT_DIR}/Classic-RBDOOM-3-BFG/neo")
 add_subdirectory("${APP_ROOT_DIR}/daikatana-restoration-project")
-# PREY on openPR06
-add_subdirectory("${APP_ROOT_DIR}/openPR06")
 
 set(ROM_CONFIGS jpn-final ntsc-final pal-final)
 
