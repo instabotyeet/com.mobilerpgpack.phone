@@ -1,0 +1,51 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index fd50c3a..499935c 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -314,6 +314,9 @@ set( PROJECT_LIBRARIES ${PROJECT_LIBRARIES} miniz "${BZIP2_LIBRARIES}" "${CMAKE_
+ if (HAVE_VULKAN)
+ 	list( APPEND PROJECT_LIBRARIES "zvulkan" )
+ endif()
++if (ANDROID)
++	list( APPEND PROJECT_LIBRARIES log )
++endif()
+ 
+ add_subdirectory("common/thirdparty/freetype-2.13.3")
+ add_subdirectory("common/thirdparty/harfbuzz-7.3.0")
+diff --git a/src/common/console/c_enginecmds.cpp b/src/common/console/c_enginecmds.cpp
+index aff36fa..a812651 100644
+--- a/src/common/console/c_enginecmds.cpp
++++ b/src/common/console/c_enginecmds.cpp
+@@ -108,6 +108,8 @@ void execLogfile(const char *fn, bool append)
+ 		C_SanitizeFileName(file);
+ 	}
+ 	file.AppendFormat(".txt");
++	// a full path (the Android launcher's crash log) is used as it is
++	if (fn != nullptr && fn[0] == '/') file = fn;
+ 
+ 	if ((Logfile = fopen(file.GetChars(), append ? "a" : "w")))
+ 	{
+diff --git a/src/common/platform/posix/sdl/i_system.cpp b/src/common/platform/posix/sdl/i_system.cpp
+index 5973c70..8e182c7 100644
+--- a/src/common/platform/posix/sdl/i_system.cpp
++++ b/src/common/platform/posix/sdl/i_system.cpp
+@@ -22,6 +22,9 @@
+ **
+ */
+ 
++#ifdef __ANDROID__
++#include <android/log.h>
++#endif
+ #include <SDL2/SDL.h>
+ 
+ #include <dirent.h>
+@@ -259,6 +262,9 @@ void RedrawProgressBar(int CurPos, int MaxPos)
+ void I_PrintStr(const char *cp)
+ {
+ 	g_AllPrintOutput.Push(cp);
++#ifdef __ANDROID__
++	__android_log_write(ANDROID_LOG_INFO, "UZDoom", cp);
++#endif
+ 
+ 	const char * srcp = cp;
+ 	FString printData = "";

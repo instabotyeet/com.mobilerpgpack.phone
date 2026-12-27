@@ -7,7 +7,6 @@ HardwareShader PostProcess Scene
 	Uniform float Chroma = cvar lfx_chroma
 	Uniform float Vignette = cvar lfx_vignette
 	Uniform float Grain = cvar lfx_grain
-	Uniform float InputTime
 }
 
 HardwareShader PostProcess Scene

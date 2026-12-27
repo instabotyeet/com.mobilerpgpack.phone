@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import android.os.Process
 import java.io.File
 import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
@@ -25,7 +26,7 @@ internal object CrashReporter {
     fun onGameStart(context: Context) {
         runCatching {
             LauncherFiles.engineLog.delete()
-            session(context).writeText("$RUNNING\n${System.currentTimeMillis()}")
+            session(context).writeText("$RUNNING\n${System.currentTimeMillis()}\n${Process.myPid()}")
         }
     }
 
@@ -54,8 +55,12 @@ internal object CrashReporter {
         val crashed = fatal || (lines.firstOrNull() == RUNNING && !userClosed)
         if (!crashed) return false
 
+        // only the game's process: the launcher's own start would push the crash out of the log
+        val pid = lines.getOrNull(2)?.toIntOrNull()
         val logcat = runCatching {
-            ProcessBuilder("logcat", "-d", "-v", "time", "-t", "300")
+            val command = mutableListOf("logcat", "-d", "-v", "time", "-t", "400")
+            if (pid != null) command += "--pid=$pid"
+            ProcessBuilder(command)
                 .redirectErrorStream(true).start().inputStream.bufferedReader().use { it.readText() }
         }.getOrDefault("")
         val errors = (engineLog.lineSequence() + logcat.lineSequence())
@@ -69,6 +74,8 @@ internal object CrashReporter {
             ModStore.load().forEach { appendLine("  " + File(it).name) }
             appendLine("\n=== LIKELY CAUSE ===")
             appendLine(errors.joinToString("\n").ifEmpty { "No error message was written. See the logs below." })
+            appendLine("\n=== CRASH BACKTRACE ===")
+            appendLine(exit?.let { backtrace(it) } ?: "Not available on this Android version.")
             appendLine("\n=== ENGINE LOG (end) ===")
             appendLine(engineLog.lines().takeLast(80).joinToString("\n"))
             appendLine("\n=== SYSTEM LOG (end) ===")
@@ -82,6 +89,13 @@ internal object CrashReporter {
         return context.getSystemService(ActivityManager::class.java)
             .getHistoricalProcessExitReasons(null, 0, 5)
             .firstOrNull { it.timestamp >= startedAt }
+    }
+
+    private fun backtrace(exit: ApplicationExitInfo): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        return runCatching {
+            exit.traceInputStream?.use { Tombstone.backtrace(it.readBytes()) }
+        }.getOrNull()
     }
 
     private fun describe(exit: ApplicationExitInfo?): String {
