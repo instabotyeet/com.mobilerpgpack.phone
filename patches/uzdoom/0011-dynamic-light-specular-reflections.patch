@@ -2,7 +2,7 @@ diff --git a/wadsrc/static/shaders/glsl/material_pbr.fp b/wadsrc/static/shaders/
 index aea42d8..0000000 100644
 --- a/wadsrc/static/shaders/glsl/material_pbr.fp
 +++ b/wadsrc/static/shaders/glsl/material_pbr.fp
-@@ -132,7 +132,7 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+@@ -132,6 +132,6 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
  					float denominator = 4.0 * clamp(dot(N, V), 0.0, 1.0) * clamp(dot(N, L), 0.0, 1.0);
  					vec3 specular = nominator / max(denominator, 0.001);
  
@@ -10,7 +10,7 @@ index aea42d8..0000000 100644
 +					Lo += (kD * albedo / PI + specular * uPBRTune.y * uPBRTune.z) * radiance;
  				}
  			}
-@@ -203,7 +203,7 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+@@ -203,19 +203,6 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
  		vec3 fillKD = (vec3(1.0) - fillF) * (1.0 - metallic);
  		// the square root lifts dark sectors, where the linear light is next to nothing
 -		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
@@ -35,13 +35,13 @@ diff --git a/wadsrc/static/shaders_gles/glsl/material_pbr.fp b/wadsrc/static/sha
 index e490e54..0000000 100644
 --- a/wadsrc/static/shaders_gles/glsl/material_pbr.fp
 +++ b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
-@@ -84,7 +84,7 @@ vec3 lightContributionPBR(int i, vec3 N, vec3 V, vec3 albedo, vec3 F0, float met
+@@ -84,1 +84,1 @@ vec3 lightContributionPBR(int i, vec3 N, vec3 V, vec3 albedo, vec3 F0, float met
 -	vec3 radiance = lightcolor.rgb * attenuation;
 +	vec3 radiance = lightcolor.rgb * attenuation * uPBRTune.x;
-@@ -96,7 +96,7 @@ vec3 lightContributionPBR(int i, vec3 N, vec3 V, vec3 albedo, vec3 F0, float met
+@@ -96,1 +96,1 @@ vec3 lightContributionPBR(int i, vec3 N, vec3 V, vec3 albedo, vec3 F0, float met
 -	return (kD * albedo / PI + specular) * radiance;
 +	return (kD * albedo / PI + specular * uPBRTune.y * uPBRTune.z) * radiance;
-@@ -163,16 +163,6 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+@@ -163,14 +163,1 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
 -	// a made up surrounding to reflect: brighter above, with a few upright bright strips so that the
 -	// reflection moves as the viewer does. It is not the real room.
 -	if (uPBRTune.y > 0.0)
