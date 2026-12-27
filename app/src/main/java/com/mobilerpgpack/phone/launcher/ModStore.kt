@@ -6,6 +6,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /** Public folder of the launcher: survives reinstalls and is visible in any file manager. */
@@ -99,6 +100,75 @@ internal object ModStore {
             return if (temp.renameTo(target)) target.absolutePath else null
         } finally {
             temp.delete()
+        }
+    }
+}
+
+/** Named load orders, so a set of mods can be brought back with one tap. */
+internal object ModPresets {
+    private val file: File get() = File(LauncherFiles.directory, "mod_presets.json")
+
+    fun load(): Map<String, List<String>> = runCatching {
+        val json = JSONObject(file.readText())
+        json.keys().asSequence().associateWith { name ->
+            val array = json.getJSONArray(name)
+            List(array.length()) { array.getString(it) }
+        }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+    }.getOrDefault(emptyMap())
+
+    fun save(presets: Map<String, List<String>>) {
+        runCatching {
+            val json = JSONObject()
+            presets.forEach { (name, mods) -> json.put(name, JSONArray(mods)) }
+            file.writeText(json.toString(2))
+        }
+    }
+}
+
+/** The game started last: what CONTINUE brings back, and the save it loads. */
+internal object LastSession {
+    data class Record(
+        val game: String,
+        val mods: List<String>,
+        val started: Long,
+        val save: String?,
+        /** The save the engine is told to load on this start, none after a plain PLAY. */
+        val load: String?
+    )
+
+    private val file: File get() = File(LauncherFiles.directory, "last_session.json")
+
+    fun load(): Record? = runCatching {
+        val json = JSONObject(file.readText())
+        val mods = json.getJSONArray("mods")
+        Record(
+            json.getString("game"),
+            List(mods.length()) { mods.getString(it) },
+            json.getLong("started"),
+            json.optString("save").ifEmpty { null },
+            json.optString("load").ifEmpty { null }
+        )
+    }.getOrNull()
+
+    /** The save to continue from: the newest one of the last session, or the one it was itself continued from. */
+    fun latestSave(record: Record, userFolder: File): String? =
+        userFolder.walkTopDown().maxDepth(4)
+            .filter { it.isFile && it.extension.equals("zds", ignoreCase = true) }
+            .filter { it.lastModified() >= record.started }
+            .maxByOrNull { it.lastModified() }?.absolutePath
+            ?: record.save?.takeIf { File(it).exists() }
+
+    fun start(game: String, mods: List<String>, userFolder: File, continuing: Boolean) {
+        val previous = load()?.takeIf { it.game == game && it.mods == mods }
+        val save = previous?.let { latestSave(it, userFolder) }
+        runCatching {
+            val json = JSONObject()
+                .put("game", game)
+                .put("mods", JSONArray(mods))
+                .put("started", System.currentTimeMillis())
+                .put("save", save.orEmpty())
+                .put("load", if (continuing) save.orEmpty() else "")
+            file.writeText(json.toString(2))
         }
     }
 }

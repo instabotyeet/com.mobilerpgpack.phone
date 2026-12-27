@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,12 +49,15 @@ import com.mobilerpgpack.phone.engine.engineinfo.utils.UZDoomModsModel
 import com.mobilerpgpack.phone.launcher.BackupDialog
 import com.mobilerpgpack.phone.launcher.CrashDialog
 import com.mobilerpgpack.phone.launcher.CrashReporter
+import com.mobilerpgpack.phone.launcher.LastSession
 import com.mobilerpgpack.phone.launcher.ModStore
 import com.mobilerpgpack.phone.launcher.ModsDialog
+import com.mobilerpgpack.phone.main.KoinModulesProvider
 import com.mobilerpgpack.phone.ui.items.prefsitems.DrawCommandLinePreferences
 import com.mobilerpgpack.phone.ui.items.prefsitems.RequestPath
 import com.mobilerpgpack.phone.ui.items.prefsitems.RequestPathMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
@@ -116,6 +120,35 @@ internal fun UzDoomHome(
                 ?.filter { it.isFile && isIWad(it) }
                 ?.sortedBy { it.name.lowercase() }
                 .orEmpty()
+        }
+    }
+    val userFolder: File = koinInject(named(KoinModulesProvider.ROOT_USER_DIRECTORY_KEY))
+    val scope = rememberCoroutineScope()
+    var lastSession by remember { mutableStateOf<LastSession.Record?>(null) }
+    var continuing by remember { mutableStateOf<LastSession.Record?>(null) }
+    var launching by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        lastSession = withContext(Dispatchers.IO) { LastSession.load()?.takeIf { File(it.game).exists() } }
+    }
+
+    fun launch(game: String, order: List<String>, fromSave: Boolean) {
+        if (launching) return
+        launching = true
+        scope.launch {
+            withContext(Dispatchers.IO) { LastSession.start(game, order, userFolder, fromSave) }
+            lastSession = withContext(Dispatchers.IO) { LastSession.load() }
+            onLaunch()
+            launching = false
+        }
+    }
+
+    // the engine reads the selected game from the preferences: start only once it has changed there
+    LaunchedEffect(continuing, current) {
+        val record = continuing ?: return@LaunchedEffect
+        if (record.game == current) {
+            continuing = null
+            launch(record.game, record.mods, true)
         }
     }
     val selectedName = current.substringAfterLast('/').ifBlank { "No game selected" }
@@ -206,7 +239,7 @@ internal fun UzDoomHome(
                     )
                 }
                 Button(
-                    onClick = onLaunch,
+                    onClick = { launch(current, mods, false) },
                     enabled = current.isNotBlank(),
                     modifier = Modifier.height(48.dp),
                     shape = RoundedCornerShape(12.dp),
@@ -219,6 +252,25 @@ internal fun UzDoomHome(
                 ) {
                     Text("▶  PLAY", fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
                 }
+            }
+        }
+
+        lastSession?.let { record ->
+            OutlinedButton(
+                onClick = {
+                    mods = record.mods
+                    ModStore.save(record.mods)
+                    prefs.setStringValue(prefs.pathToUZDoomIWadFilePrefsKey, record.game)
+                    continuing = record
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    "↻  CONTINUE  •  " + record.game.substringAfterLast('/') + "  •  " + record.mods.size + " mods",
+                    color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
         }
 

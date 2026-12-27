@@ -18,6 +18,7 @@ internal object SettingsBackup {
     private const val SETTINGS = "settings.json"
     private const val MODS = "mods.json"
     private const val INI = "uzdoom.ini"
+    private const val PRESETS = "mod_presets.json"
 
     private fun iniFile(userFolder: File) = File(userFolder, "uzdoom_dev/$INI")
 
@@ -39,6 +40,7 @@ internal object SettingsBackup {
             }
             add(SETTINGS, settings.toString().toByteArray())
             add(MODS, JSONArray(ModStore.load()).toString().toByteArray())
+            add(PRESETS, JSONObject(ModPresets.load().mapValues { JSONArray(it.value) }).toString().toByteArray())
             iniFile(userFolder).takeIf { it.exists() }?.let { add(INI, it.readBytes()) }
         }
     }
@@ -49,7 +51,7 @@ internal object SettingsBackup {
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                if (entry.name == SETTINGS || entry.name == MODS || entry.name == INI) {
+                if (entry.name == SETTINGS || entry.name == MODS || entry.name == PRESETS || entry.name == INI) {
                     files[entry.name] = zip.readBytes()
                 }
             }
@@ -67,6 +69,13 @@ internal object SettingsBackup {
         files[MODS]?.let { bytes ->
             val array = JSONArray(String(bytes))
             ModStore.save(List(array.length()) { array.getString(it) })
+        }
+        files[PRESETS]?.let { bytes ->
+            val json = JSONObject(String(bytes))
+            ModPresets.save(json.keys().asSequence().associateWith { name ->
+                val array = json.getJSONArray(name)
+                List(array.length()) { array.getString(it) }
+            })
         }
         files[INI]?.let { bytes ->
             iniFile(userFolder).apply { parentFile?.mkdirs() }.writeBytes(bytes)

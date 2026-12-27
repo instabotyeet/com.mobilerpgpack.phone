@@ -1,5 +1,6 @@
 package com.mobilerpgpack.phone.launcher
 
+import androidx.compose.foundation.horizontalScroll
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -111,12 +112,58 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
         }
     }
 
+    var presets by remember { mutableStateOf(emptyMap<String, List<String>>()) }
+    var presetName by remember { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        presets = withContext(Dispatchers.IO) { ModPresets.load() }
+    }
+    fun storePresets(changed: Map<String, List<String>>) {
+        presets = changed.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        ModPresets.save(presets)
+    }
+
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         onChange(currentMods.value.toMutableList().apply { add(to.index, removeAt(from.index)) })
     }
 
     Window("MODS (${mods.size})", onClose) {
+        if (presets.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                presets.forEach { (name, order) ->
+                    OutlinedButton(
+                        onClick = {
+                            onChange(order)
+                            presetName = name
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text("$name (${order.size})", color = Color.White, fontSize = 12.sp) }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.material3.OutlinedTextField(
+                value = presetName,
+                onValueChange = { presetName = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("Preset name", fontSize = 11.sp) },
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp)
+            )
+            val name = presetName.trim()
+            TextButton(
+                enabled = name.isNotEmpty() && mods.isNotEmpty(),
+                onClick = { storePresets(presets + (name to mods)) }
+            ) { Text("SAVE", color = accent, fontSize = 11.sp) }
+            TextButton(
+                enabled = presets.containsKey(name),
+                onClick = { storePresets(presets - name) }
+            ) { Text("DELETE", color = secondary, fontSize = 11.sp) }
+        }
         if (mods.isEmpty()) {
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth(),

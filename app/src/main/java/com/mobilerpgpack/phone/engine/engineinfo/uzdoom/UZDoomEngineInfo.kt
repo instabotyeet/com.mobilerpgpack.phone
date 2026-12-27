@@ -10,6 +10,7 @@ import com.mobilerpgpack.phone.engine.engineinfo.utils.behFileCanBeUsed
 import com.mobilerpgpack.phone.engine.engineinfo.utils.dehFileCanBeUsed
 import com.mobilerpgpack.phone.engine.engineinfo.utils.playingRecordsFileCanBeUsed
 import com.mobilerpgpack.phone.engine.engineinfo.utils.xlatFileCanBeUsed
+import com.mobilerpgpack.phone.launcher.LastSession
 import com.mobilerpgpack.phone.launcher.LauncherFiles
 import com.mobilerpgpack.phone.launcher.ModStore
 import com.sun.jna.Native
@@ -125,6 +126,11 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
             it += SAVE_DIR_COMMAND
             it += pathToUZDoomUserFolder
 
+            LastSession.load()?.load?.takeIf { save -> File(save).exists() }?.let { save ->
+                it += LOAD_GAME_COMMAND
+                it += save
+            }
+
             it += "+logfile"
             it += LauncherFiles.engineLog.absolutePath
 
@@ -173,6 +179,7 @@ class UZDoomEngineInfo: SDL3EngineInfo(activeEngineType = EngineTypes.UZDoom) {
         private const val XLAT_FILE_COMMAND = "-xlat"
         private const val CONFIG_FILE_COMMAND = "-config"
         private const val SAVE_DIR_COMMAND = "-savedir"
+        private const val LOAD_GAME_COMMAND = "-loadgame"
         private const val DEH_COMMAND = "-deh"
         private const val BEH_COMMAND = "-bex"
         private const val ASTC_TEXTURE_CACHE_FOLDER_NAME = "uzdoom_astc_texture_cache"
