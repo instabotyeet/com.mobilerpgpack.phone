@@ -5,15 +5,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -21,18 +25,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.observeAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import com.mobilerpgpack.phone.launcher.BackupDialog
-import com.mobilerpgpack.phone.launcher.CrashDialog
-import com.mobilerpgpack.phone.launcher.CrashReporter
-import com.mobilerpgpack.phone.launcher.ModStore
-import com.mobilerpgpack.phone.launcher.ModsDialog
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,10 +40,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.mobilerpgpack.phone.engine.EngineTypes
 import com.mobilerpgpack.phone.engine.engineinfo.IEngineInfo
 import com.mobilerpgpack.phone.engine.engineinfo.uzdoom.UZDoomPreferenceStorage
 import com.mobilerpgpack.phone.engine.engineinfo.utils.UZDoomModsModel
+import com.mobilerpgpack.phone.launcher.BackupDialog
+import com.mobilerpgpack.phone.launcher.CrashDialog
+import com.mobilerpgpack.phone.launcher.CrashReporter
+import com.mobilerpgpack.phone.launcher.ModStore
+import com.mobilerpgpack.phone.launcher.ModsDialog
 import com.mobilerpgpack.phone.ui.items.prefsitems.DrawCommandLinePreferences
 import com.mobilerpgpack.phone.ui.items.prefsitems.RequestPath
 import com.mobilerpgpack.phone.ui.items.prefsitems.RequestPathMode
@@ -55,24 +59,18 @@ import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
 import java.io.File
 
-private val accent = Color(0xFFE04432)
-private val backgroundColor = Color(0xFF0B0D10)
-private val panelBackground = Color(0xFF171A1F)
-private val panelBorder = Color(0xFF49302D)
-private val secondaryText = Color(0xFF9DA3AA)
-private val selectedBackground = Color(0xFF76271F)
-
-private val panelShape = RoundedCornerShape(12.dp)
+private val accent = Color(0xFFE45A43)
+private val backgroundColor = Color(0xFF0A0D12)
+private val panelBackground = Color(0xFF151B24)
+private val panelBorder = Color(0xFF27313D)
+private val secondaryText = Color(0xFF929EAC)
+private val selectedBackground = Color(0xFF263A43)
+private val panelShape = RoundedCornerShape(18.dp)
 
 private fun isIWad(file: File): Boolean {
     val name = file.name.lowercase()
-
-    if (name.endsWith(".ipk3") || name.endsWith(".iwad")) {
-        return true
-    }
-
+    if (name.endsWith(".ipk3") || name.endsWith(".iwad")) return true
     if (!name.endsWith(".wad")) return false
-
     return runCatching {
         file.inputStream().use { input ->
             val magic = ByteArray(4)
@@ -87,16 +85,11 @@ internal fun UzDoomHome(
     onSettings: () -> Unit,
     onLaunch: () -> Unit
 ) {
-    val prefs: UZDoomPreferenceStorage =
-        koinInject(named(EngineTypes.UZDoom.name))
-
-    val engineInfo: IEngineInfo =
-        koinInject(named(EngineTypes.UZDoom.name))
-
-    val modsModel: UZDoomModsModel =
-        koinInject(named(EngineTypes.UZDoom.toString()))
-
+    val prefs: UZDoomPreferenceStorage = koinInject(named(EngineTypes.UZDoom.name))
+    val engineInfo: IEngineInfo = koinInject(named(EngineTypes.UZDoom.name))
+    val modsModel: UZDoomModsModel = koinInject(named(EngineTypes.UZDoom.toString()))
     val context = LocalContext.current
+
     var mods by remember { mutableStateOf(emptyList<String>()) }
     var showMods by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
@@ -105,7 +98,6 @@ internal fun UzDoomHome(
 
     LaunchedEffect(Unit) {
         val (saved, crashed) = withContext(Dispatchers.IO) {
-            // the list of the old mods screen is taken over once
             if (!ModStore.exists) {
                 ModStore.save(modsModel.mods.mapNotNull { it.pathToMod.value }.filter { it.isNotEmpty() })
             }
@@ -117,7 +109,6 @@ internal fun UzDoomHome(
 
     val selected by prefs.pathToUZDoomIWadFile.observeAsState()
     val current = selected.orEmpty()
-
     val games by produceState(emptyList<File>(), current) {
         value = withContext(Dispatchers.IO) {
             File(current).parentFile
@@ -127,54 +118,124 @@ internal fun UzDoomHome(
                 .orEmpty()
         }
     }
+    val selectedName = current.substringAfterLast('/').ifBlank { "No game selected" }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
             .padding(innerPadding)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                "UZDOOM",
-                color = accent,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.weight(1f)
-            )
-            HeaderButton(if (newCrash) "⚠ IT CRASHED" else "LOG", highlighted = newCrash) {
+            Box(
+                modifier = Modifier
+                    .width(42.dp)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accent),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("D", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("UZDOOM", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                Text("MOBILE GAME LAUNCHER", color = secondaryText, fontSize = 9.sp, letterSpacing = 1.4.sp)
+            }
+            HeaderButton(if (newCrash) "⚠ LOG" else "LOG", highlighted = newCrash) {
                 newCrash = false
                 showCrash = true
             }
             HeaderButton("BACKUP") { showBackup = true }
-            HeaderButton("SETTINGS", onClick = onSettings)
+            HeaderButton("⚙", onClick = onSettings)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(panelShape)
+                .background(panelBackground)
+                .border(1.dp, panelBorder, panelShape)
+                .padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("NOW PLAYING", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (current.isNotBlank()) Color(0xFF244638) else Color(0xFF343943))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(if (current.isNotBlank()) "READY" else "SETUP REQUIRED", color = Color(0xFFD8E9DF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                selectedName,
+                color = Color.White,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                if (current.isNotBlank()) current else "Add an IWAD or IPK3 file to start your library.",
+                color = secondaryText,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    RequestPath(
+                        "＋  ADD GAME",
+                        prefs.pathToUZDoomIWadFile,
+                        prefs.pathToUZDoomIWadFilePrefsKey,
+                        RequestPathMode.File,
+                        requiredFileExtensions = engineInfo.requiredResourceExtensions
+                    )
+                }
+                Button(
+                    onClick = onLaunch,
+                    enabled = current.isNotBlank(),
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF343943),
+                        disabledContentColor = secondaryText
+                    )
+                ) {
+                    Text("▶  PLAY", fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                }
+            }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "GAMES (${games.size})",
-                color = secondaryText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                RequestPath(
-                    "Add game (IWAD)",
-                    prefs.pathToUZDoomIWadFile,
-                    prefs.pathToUZDoomIWadFilePrefsKey,
-                    RequestPathMode.File,
-                    requiredFileExtensions = engineInfo.requiredResourceExtensions
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("GAME LIBRARY", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(games.size.toString() + " games detected", color = secondaryText, fontSize = 10.sp)
+            }
+            OutlinedButton(
+                onClick = { showMods = true },
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)
+            ) {
+                Text("MODS  " + mods.size, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -188,30 +249,58 @@ internal fun UzDoomHome(
         ) {
             items(games, key = { it.absolutePath }) { game ->
                 val isSelected = game.absolutePath == current
-                Text(
-                    game.name,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (isSelected) selectedBackground else Color.Transparent)
                         .clickable {
                             prefs.setStringValue(prefs.pathToUZDoomIWadFilePrefsKey, game.absolutePath)
                         }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    color = if (isSelected) Color.White else secondaryText,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                        .padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (isSelected) accent else Color(0xFF3A4654))
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(
+                            game.name,
+                            color = if (isSelected) Color.White else Color(0xFFD5DCE4),
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            game.extension.uppercase().removePrefix(".") + "  •  " + (game.parentFile?.name ?: "Game folder"),
+                            color = secondaryText,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (isSelected) {
+                        Text("SELECTED", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                    } else {
+                        Text("›", color = secondaryText, fontSize = 22.sp)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF202833)))
             }
             if (games.isEmpty()) {
                 item {
-                    Text(
-                        "No IWAD files found. Use Add game.",
-                        modifier = Modifier.padding(14.dp),
-                        color = secondaryText,
-                        fontSize = 12.sp
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("No games in this folder", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Use ADD GAME to locate a WAD, IWAD or IPK3 file.", color = secondaryText, fontSize = 10.sp)
+                    }
                 }
             }
         }
@@ -221,27 +310,13 @@ internal fun UzDoomHome(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f)) {
                 DrawCommandLinePreferences(
                     prefs.uZDoomCommandLineArgsString,
                     prefs.uZDoomCommandLineArgsPrefsKey.name
                 )
             }
-            OutlinedButton(
-                onClick = { showMods = true },
-                modifier = Modifier.height(54.dp),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("MODS (${mods.size})", color = accent, fontWeight = FontWeight.Bold)
-            }
-            Button(
-                onClick = onLaunch,
-                modifier = Modifier.height(54.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
-            ) {
-                Text("▶  PLAY", fontSize = 19.sp, fontWeight = FontWeight.Black)
-            }
+            Text("UZDOOM", color = Color(0xFF566170), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
     }
 
@@ -263,11 +338,12 @@ internal fun UzDoomHome(
 private fun HeaderButton(text: String, highlighted: Boolean = false, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(9.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (highlighted) selectedBackground else Color.Transparent
+            containerColor = if (highlighted) Color(0xFF63352F) else Color.Transparent
         )
     ) {
-        Text(text, color = if (highlighted) Color.White else accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (highlighted) Color.White else secondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }

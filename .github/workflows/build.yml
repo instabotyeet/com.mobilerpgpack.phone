@@ -19,7 +19,6 @@ jobs:
       - name: Submodules (skip the removed engines)
         run: |
           skip='WolfensteinRPG-RE|DoomRPG-RE|DoomIIRPG-RE|Doom64EX-Plus|DOOM64-EX-Plus-Enhanced|PsyDoom|ArxLibertatis|fteqw|widelands|Vanilla-Conquer|Classic-RBDOOM-3-BFG|daikatana|openPR06|openpr06|perfect_dark|yquake2'
-          # gitlab.xiph.org answers 502 at times: use Xiph's own GitHub mirrors
           for n in vorbis ogg; do
             git config --global url."https://github.com/xiph/$n.git".insteadOf "https://gitlab.xiph.org/xiph/$n.git"
           done
@@ -55,29 +54,32 @@ jobs:
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "ndk;30.0.16248370" "cmake;4.1.2" "build-tools;37.0.0"
 
-      - uses: actions/cache/restore@v4
+      - name: Restore build caches
+        uses: actions/cache@v4
         with:
           path: |
             ~/.ccache
-            ~/.gradle/caches/build-cache-1
-          key: build-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: build-
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: \${{ runner.os }}-uzdoom-\${{ github.ref_name }}-\${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            \${{ runner.os }}-uzdoom-\${{ github.ref_name }}-
+            \${{ runner.os }}-uzdoom-
+
+      - name: Show compiler cache status
+        run: ccache --show-stats || true
 
       - name: Build
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleFdroidRelease --build-cache --stacktrace
 
-      # saved after a failed build too, so the next run does not start from zero
-      - uses: actions/cache/save@v4
+      - name: Save compiler cache statistics
         if: always()
-        with:
-          path: |
-            ~/.ccache
-            ~/.gradle/caches/build-cache-1
-          key: build-${{ github.run_id }}-${{ github.run_attempt }}
+        run: ccache --show-stats || true
 
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: uzdoom-apk
           path: app/build/outputs/apk/fdroid/release/*.apk
