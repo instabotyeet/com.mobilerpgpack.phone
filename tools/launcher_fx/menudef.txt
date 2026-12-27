@@ -45,6 +45,39 @@ OptionMenu "LauncherGradeMenu"
 	Slider "Faded film", "lfx_fade", 0, 1, 0.05, 2
 }
 
+OptionMenu "LauncherWetMenu"
+{
+	Title "Wet surfaces"
+	StaticText "Semua map. OpenGL sahaja."
+	StaticText " "
+	SafeCommand "Preset: Off", "r_wet 0; r_wet_metal 0"
+	SafeCommand "Preset: Damp", "r_wet 0.6; r_wet_reflect 0.7; r_wet_gloss 0.4; r_wet_dark 0.2; r_wet_puddles 0; r_wet_ripple 0; r_wet_metal 0"
+	SafeCommand "Preset: Rainy", "r_wet 1; r_wet_reflect 1.3; r_wet_gloss 0.65; r_wet_dark 0.3; r_wet_puddles 0.5; r_wet_ripple 0.6; r_wet_metal 0"
+	SafeCommand "Preset: Polished", "r_wet 1; r_wet_reflect 1.6; r_wet_gloss 0.9; r_wet_dark 0.1; r_wet_puddles 0; r_wet_ripple 0; r_wet_metal 0"
+	SafeCommand "Preset: Metal", "r_wet 1; r_wet_metal 0.8; r_wet_reflect 1.4; r_wet_gloss 0.7; r_wet_dark 0; r_wet_puddles 0; r_wet_ripple 0; r_wet_floor 1; r_wet_wall 1; r_wet_ceiling 0.7"
+	StaticText " "
+	Slider "Amount", "r_wet", 0, 1, 0.05, 2
+	StaticText "Kuat mana kesan. 0 = tutup."
+	Slider "Metallic", "r_wet_metal", 0, 1, 0.05, 2
+	StaticText "Permukaan nampak macam besi."
+	Slider "Reflection", "r_wet_reflect", 0, 3, 0.1, 2
+	StaticText "Kuat mana pantulan."
+	Slider "Gloss", "r_wet_gloss", 0, 1, 0.05, 2
+	StaticText "Tinggi = pantulan tajam."
+	Slider "Darken", "r_wet_dark", 0, 0.8, 0.05, 2
+	StaticText "Permukaan basah jadi gelap."
+	Slider "Puddles", "r_wet_puddles", 0, 1, 0.05, 2
+	StaticText "Lopak air kat lantai."
+	Slider "Ripples", "r_wet_ripple", 0, 2, 0.1, 2
+	StaticText "Air bergerak."
+	Slider "On floors", "r_wet_floor", 0, 1, 0.05, 2
+	StaticText "Kesan pada lantai."
+	Slider "On walls", "r_wet_wall", 0, 1, 0.05, 2
+	StaticText "Kesan pada dinding."
+	Slider "On ceilings", "r_wet_ceiling", 0, 1, 0.05, 2
+	StaticText "Kesan pada siling."
+}
+
 OptionMenu "LauncherPBRMenu"
 {
 	Title "PBR materials"
@@ -153,6 +186,7 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Item grows and shrinks", "lfx_glow_breathe", 0.0, 0.4, 0.02, 2
 	Slider "Range", "lfx_glow_range", 128.0, 2048.0, 64.0, 0
 	StaticText " "
+	Submenu "Wet surfaces...", "LauncherWetMenu"
 	Submenu "PBR materials...", "LauncherPBRMenu"
 	Submenu "Colour grading...", "LauncherGradeMenu"
 	StaticText " "
