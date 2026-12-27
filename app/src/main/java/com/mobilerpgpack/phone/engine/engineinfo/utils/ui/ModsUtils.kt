@@ -233,8 +233,12 @@ private fun DrawModsLazyColumn(mods: ModsModel) {
                                     requiredFileExtensions = allowedModsExtensions
                                 ) { selectedPath ->
 
+                                    val nonNullSelectedPath =
+                                        selectedPath?.takeIf { it.isNotBlank() }
+                                            ?: return@RequestPath
+
                                     val selectedNormalized =
-                                        normalizedModPath(selectedPath)
+                                        normalizedModPath(nonNullSelectedPath)
 
                                     val duplicate = mods.mods.any { existing ->
                                         existing !== currentMod &&
@@ -249,7 +253,7 @@ private fun DrawModsLazyColumn(mods: ModsModel) {
                                     } else {
                                         duplicateWarning = false
                                         currentMod.pathToMod.value =
-                                            selectedPath
+                                            nonNullSelectedPath
                                         save()
                                     }
                                 }
