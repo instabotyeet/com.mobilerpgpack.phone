@@ -1,0 +1,52 @@
+diff --git a/src/p_tick.cpp b/src/p_tick.cpp
+index f2dbd8e..caf2b74 100644
+--- a/src/p_tick.cpp
++++ b/src/p_tick.cpp
+@@ -34,6 +34,7 @@
+ #include "am_map.h"
+ #include "i_interface.h"
+ #include "a_lightgroup.h"
++#include "c_cvars.h"
+ 
+ extern gamestate_t wipegamestate;
+ extern uint8_t globalfreeze, globalchangefreeze;
+@@ -99,6 +100,28 @@ void P_RunClientSideLogic()
+ 	primaryLevel->localEventManager->PostUiTick();
+ }
+ 
++// Android launcher: under a fixed outside camera the stick moves towards the screen's directions,
++// not towards where the player aims. The camera itself is made by launcher_fx.pk3, which declares
++// these cvars.
++static void P_LauncherScreenMove(player_t* player)
++{
++	if (!player->mo || (player->cmd.forwardmove == 0 && player->cmd.sidemove == 0)) return;
++
++	FBaseCVar* camera = FindCVar("lfx_cam", nullptr);
++	FBaseCVar* follow = FindCVar("lfx_cam_follow", nullptr);
++	FBaseCVar* screen = FindCVar("lfx_cam_screenmove", nullptr);
++	FBaseCVar* yaw = FindCVar("lfx_cam_yaw", nullptr);
++	if (!camera || !follow || !screen || !yaw) return;
++	if (!camera->GetGenericRep(CVAR_Bool).Bool || follow->GetGenericRep(CVAR_Bool).Bool || !screen->GetGenericRep(CVAR_Bool).Bool) return;
++
++	const DAngle turn = DAngle::fromDeg(yaw->GetGenericRep(CVAR_Float).Float) - player->mo->Angles.Yaw;
++	const int forward = player->cmd.forwardmove;
++	const int side = player->cmd.sidemove;
++	// sidemove is positive to the right, angles grow to the left
++	player->cmd.forwardmove = (short)clamp(int(forward * turn.Cos() + side * turn.Sin()), -32767, 32767);
++	player->cmd.sidemove = (short)clamp(int(side * turn.Cos() - forward * turn.Sin()), -32767, 32767);
++}
++
+ //==========================================================================
+ //
+ // P_CheckTickerPaused
+@@ -256,7 +279,10 @@ void P_Ticker (void)
+ 
+ 		for (i = 0; i < MAXPLAYERS; i++)
+ 			if (Level->PlayerInGame(i))
++			{
++				P_LauncherScreenMove(Level->Players[i]);
+ 				P_PlayerThink(Level->Players[i]);
++			}
+ 
+ 		// [ZZ] call the WorldTick hook
+ 		Level->localEventManager->WorldTick();

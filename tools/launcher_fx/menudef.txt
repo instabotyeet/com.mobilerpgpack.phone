@@ -26,10 +26,12 @@ OptionMenu "LauncherEffectsMenu"
 	StaticText " "
 	StaticText "Camera", 1
 	Option "Outside camera", "lfx_cam", "OnOff"
-	Command "Preset: top down", "lfx_cam true; lfx_cam_follow true; lfx_cam_pitch 70; lfx_cam_yaw 0; lfx_cam_distance 420; gl_billboard_mode 1"
+	Command "Preset: top down", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 70; lfx_cam_yaw 90; lfx_cam_distance 420; gl_billboard_mode 1"
 	Command "Preset: angled", "lfx_cam true; lfx_cam_follow true; lfx_cam_pitch 40; lfx_cam_yaw 0; lfx_cam_distance 260; gl_billboard_mode 0"
 	Command "Preset: side view", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 8; lfx_cam_yaw 90; lfx_cam_distance 360; gl_billboard_mode 0"
 	Option "Turn with the player", "lfx_cam_follow", "OnOff"
+	Option "Aim crosshair", "lfx_aim", "OnOff"
+	Option "Stick follows the screen (fixed camera)", "lfx_cam_screenmove", "OnOff"
 	Slider "Tilt (looking down)", "lfx_cam_pitch", 0.0, 85.0, 5.0, 0
 	Slider "Direction", "lfx_cam_yaw", 0.0, 345.0, 15.0, 0
 	Slider "Distance", "lfx_cam_distance", 100.0, 1200.0, 20.0, 0

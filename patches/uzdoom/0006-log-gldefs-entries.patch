@@ -1,0 +1,20 @@
+diff --git a/src/r_data/gldefs.cpp b/src/r_data/gldefs.cpp
+index 836fdb5..20ae978 100644
+--- a/src/r_data/gldefs.cpp
++++ b/src/r_data/gldefs.cpp
+@@ -2130,6 +2130,15 @@ public:
+ 				return;
+ 			}
+ 			type = sc.MatchString(CoreKeywords);
++			switch (type)
++			{
++			case TAG_INCLUDE: case TAG_SHADER: case TAG_SKYBOX: case TAG_GLOW: case TAG_BRIGHTMAP:
++			case TAG_MATERIAL: case TAG_HARDWARESHADER: case TAG_DETAIL: case TAG_DISABLE_FB: case TAG_COLORIZATION:
++				// log file only: a crash report ends with the entry that was being read
++				Printf(PRINT_LOG, "GLDEFS %s %s:%d\n", sc.String, fileSystem.GetFileFullName(sc.LumpNum), sc.Line);
++				break;
++			}
++
+ 			switch (type)
+ 			{
+ 			case TAG_INCLUDE:

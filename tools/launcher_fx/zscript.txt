@@ -4,6 +4,7 @@ version "4.10"
 class LauncherEffectsHandler : StaticEventHandler
 {
 	LauncherCamera cameras[MAXPLAYERS];
+	LauncherAimMarker markers[MAXPLAYERS];
 
 	// a switched off effect costs nothing: its pass does not run
 	override void RenderOverlay(RenderEvent e)
@@ -34,6 +35,7 @@ class LauncherEffectsHandler : StaticEventHandler
 		{
 			if (current is "LauncherCamera") players[number].camera = mo;
 			if (cameras[number]) cameras[number].Destroy();
+			if (markers[number]) markers[number].Destroy();
 			return;
 		}
 
@@ -59,6 +61,62 @@ class LauncherEffectsHandler : StaticEventHandler
 		// the engine clips and fades walls from where the tracer stands
 		cam.tracer = mo;
 		players[number].camera = cam;
+
+		// seen from above, looking up or down only throws the shots off
+		if (tilt >= 30) mo.A_SetPitch(0);
+		UpdateMarker(number, distance);
+	}
+
+	private void UpdateMarker(int number, double distance)
+	{
+		PlayerPawn mo = players[number].mo;
+		if (!CVar.FindCVar("lfx_aim").GetBool() || mo.health <= 0)
+		{
+			if (markers[number]) markers[number].Destroy();
+			return;
+		}
+
+		double height = mo.height * 0.5 + mo.AttackZOffset * players[number].crouchfactor;
+		double range = 320;
+		FLineTraceData hit;
+		bool found = mo.LineTrace(mo.angle, range, mo.pitch, 0, height, data: hit);
+		Vector3 where = found ? hit.HitLocation - hit.HitDir * 8 : mo.Vec3Angle(range * cos(mo.pitch), mo.angle, height - range * sin(mo.pitch));
+
+		bool fresh = !markers[number];
+		if (fresh)
+		{
+			markers[number] = LauncherAimMarker(Actor.Spawn("LauncherAimMarker", where));
+			if (!markers[number]) return;
+		}
+		LauncherAimMarker marker = markers[number];
+		marker.SetOrigin(where, !fresh);
+		marker.A_SetScale(clamp(distance / 420.0, 0.5, 2.5));
+		marker.frame = found && hit.HitType == TRACE_HitActor ? 1 : 0;
+	}
+}
+
+// the crosshair in the level, where the shot goes
+class LauncherAimMarker : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		+DONTSPLASH
+		+FORCEXYBILLBOARD
+		+BRIGHT
+		RenderStyle "Translucent";
+		Alpha 0.95;
+	}
+
+	States
+	{
+	Spawn:
+		LFXA A -1 Bright;
+		Stop;
+		LFXA B -1 Bright;
+		Stop;
 	}
 }
 
