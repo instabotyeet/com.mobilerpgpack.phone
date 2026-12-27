@@ -1,4 +1,5 @@
 server bool lfx_bodycam = false;
+server bool lfx_bodycam_weapon = false;
 server float lfx_fisheye = 0.45;
 server float lfx_zoom = 1.0;
 server float lfx_chroma = 0.012;

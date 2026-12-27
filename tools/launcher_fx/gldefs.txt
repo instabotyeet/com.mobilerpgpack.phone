@@ -9,6 +9,18 @@ HardwareShader PostProcess Scene
 	Uniform float Grain = cvar lfx_grain
 }
 
+// the same lens drawn before the weapon sprites, which then stay straight
+HardwareShader PostProcess BeforeWeapon
+{
+	Name "LauncherBodycamWorld"
+	Shader "shaders/launcherfx/bodycam.fp" 330
+	Uniform float Fisheye = cvar lfx_fisheye
+	Uniform float Zoom = cvar lfx_zoom
+	Uniform float Chroma = cvar lfx_chroma
+	Uniform float Vignette = cvar lfx_vignette
+	Uniform float Grain = cvar lfx_grain
+}
+
 HardwareShader PostProcess Scene
 {
 	Name "LauncherGrade"

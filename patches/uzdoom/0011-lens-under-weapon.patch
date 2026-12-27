@@ -1,0 +1,48 @@
+diff --git a/src/common/rendering/gl/gl_postprocess.cpp b/src/common/rendering/gl/gl_postprocess.cpp
+index d350352..ee50691 100644
+--- a/src/common/rendering/gl/gl_postprocess.cpp
++++ b/src/common/rendering/gl/gl_postprocess.cpp
+@@ -308,6 +308,7 @@ void FGLRenderer::PostProcessScene(int fixedcm, float flash, const std::function
+ 	renderstate.TimeGame = static_cast<float>(primaryLevel->LocalWorldTimer / (double)GameTicRate);
+ 
+ 	hw_postprocess.Pass1(&renderstate, fixedcm, sceneWidth, sceneHeight);
++	hw_postprocess.customShaders.Run(&renderstate, "beforeweapon");
+ 	mBuffers->BindCurrentFB();
+ 	if (afterBloomDrawEndScene2D) afterBloomDrawEndScene2D();
+ 	// the window tail: the last pass of Pass2 writes the window, unless the screen stage's shaders come after the
+diff --git a/src/common/rendering/gles/gles_postprocess.cpp b/src/common/rendering/gles/gles_postprocess.cpp
+index 8edde38..272d63d 100644
+--- a/src/common/rendering/gles/gles_postprocess.cpp
++++ b/src/common/rendering/gles/gles_postprocess.cpp
+@@ -253,6 +253,7 @@ void FGLRenderer::PostProcessScene(int fixedcm, float flash, const std::function
+ 	renderstate.TimeGame = static_cast<float>(primaryLevel->LocalWorldTimer / (double)GameTicRate);
+ 
+ 	hw_postprocess.Pass1(&renderstate, fixedcm, sceneWidth, sceneHeight);
++	hw_postprocess.customShaders.Run(&renderstate, "beforeweapon");
+ 	mBuffers->BindCurrentFB();
+ 	if (afterBloomDrawEndScene2D) afterBloomDrawEndScene2D();
+ 	// the window tail: the last pass of Pass2 writes the window, unless the screen stage's shaders come after the
+diff --git a/src/common/rendering/vulkan/renderer/vk_postprocess.cpp b/src/common/rendering/vulkan/renderer/vk_postprocess.cpp
+index 42c2971..545e8a2 100644
+--- a/src/common/rendering/vulkan/renderer/vk_postprocess.cpp
++++ b/src/common/rendering/vulkan/renderer/vk_postprocess.cpp
+@@ -102,6 +102,7 @@ void VkPostprocess::PostProcessScene(int fixedcm, float flash, const std::functi
+ 	AutomaticUniformsBuffer->Unmap();
+ 
+ 	hw_postprocess.Pass1(&renderstate, fixedcm, sceneWidth, sceneHeight);
++	hw_postprocess.customShaders.Run(&renderstate, "beforeweapon");
+ 	SetActiveRenderTarget();
+ 	afterBloomDrawEndScene2D();
+ 	hw_postprocess.Pass2(&renderstate, fixedcm, flash, sceneWidth, sceneHeight);
+diff --git a/src/r_data/gldefs.cpp b/src/r_data/gldefs.cpp
+index 2189f6d..c9f9a04 100644
+--- a/src/r_data/gldefs.cpp
++++ b/src/r_data/gldefs.cpp
+@@ -1599,6 +1599,7 @@ class GLDefsParser
+ 
+ 			bool validTarget = false;
+ 			if (sc.Compare("beforebloom")) validTarget = true;
++			if (sc.Compare("beforeweapon")) validTarget = true;	// after bloom, under the weapon sprites
+ 			if (sc.Compare("scene")) validTarget = true;
+ 			if (sc.Compare("screen")) validTarget = true;
+ 			if (!validTarget)

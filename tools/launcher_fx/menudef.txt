@@ -81,6 +81,7 @@ OptionMenu "LauncherEffectsMenu"
 
 	StaticText "Bodycam", 1
 	Option "Bodycam lens", "lfx_bodycam", "OnOff"
+	Option "Lens bends the weapon too", "lfx_bodycam_weapon", "OnOff"
 	Slider "Fisheye strength", "lfx_fisheye", 0.0, 1.5, 0.05, 2
 	Slider "Zoom", "lfx_zoom", 0.8, 1.5, 0.05, 2
 	Slider "Colour fringing", "lfx_chroma", 0.0, 0.05, 0.002, 3
