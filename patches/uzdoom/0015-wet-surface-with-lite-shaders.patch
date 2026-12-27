@@ -1,0 +1,12 @@
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 768ea05..0119fbc 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -963,6 +963,7 @@ void main()
+ 		fogdist = max(16.0, pixelpos.w);
+ 		fogfactor = exp2 (uFogDensity * fogdist);
+ 		frag = getLightColor(material, fogdist, fogfactor);
++		if ((uTextureMode & 0xffff) != 7) frag.rgb = wetSurface(frag.rgb, material.Base.rgb);
+ #else
+ 		//
+ 		// calculate fog factor
