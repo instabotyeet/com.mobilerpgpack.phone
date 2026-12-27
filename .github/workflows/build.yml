@@ -2,7 +2,7 @@ name: Build UZDoom APK
 on:
   workflow_dispatch:
   push:
-    branches: [uzdoom-only]
+    branches: [uzdoom-only, gpt-review-copy]
 
 jobs:
   apk:
