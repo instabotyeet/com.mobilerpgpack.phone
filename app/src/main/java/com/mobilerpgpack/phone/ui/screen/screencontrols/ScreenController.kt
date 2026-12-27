@@ -510,7 +510,7 @@ abstract class ScreenController : IScreenController {
                 }
                 .size(sizeDp)
                 .minimumInteractiveComponentSize()
-                .safeAlpha(alpha)
+                .safeAlpha(if (isEditMode) alpha.coerceAtLeast(0.35f) else alpha)
                 .background(color, shape)
                 .pointerInput(isEditMode) {
                     if (!isEditMode) {
