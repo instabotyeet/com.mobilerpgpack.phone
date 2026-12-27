@@ -60,15 +60,17 @@ jobs:
           "$SDKM" "ndk;30.0.16248370" "cmake;4.1.2" "build-tools;37.0.0"
 
       - name: Restore build caches
-        uses: actions/cache@v4
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.ccache
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: \${{ runner.os }}-uzdoom-\${{ github.ref_name }}-\${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          key: ${{ runner.os }}-uzdoom-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            \${{ runner.os }}-uzdoom-\${{ github.ref_name }}-
+            ${{ runner.os }}-uzdoom-${{ github.ref_name }}-
+            ${{ runner.os }}-uzdoom-
             \${{ runner.os }}-uzdoom-
 
       - name: Show compiler cache status
@@ -82,6 +84,17 @@ jobs:
       - name: Save compiler cache statistics
         if: always()
         run: ccache --show-stats || true
+
+      - name: Save build caches
+        # also after a failed build, so the next one does not start from nothing
+        if: always() && steps.cache.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.ccache
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@v4
         if: success()
