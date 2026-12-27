@@ -247,18 +247,16 @@ class UZDoomComposeSettings : IEngineUIController, KoinComponent {
         val pbrFill by viewModel.pbrFillAsLiveData.observeAsState(1f)
         val pbrMetal by viewModel.pbrMetalAsLiveData.observeAsState(1f)
         val pbrAo by viewModel.pbrAoAsLiveData.observeAsState(1f)
-        val pbrEnvContrast by viewModel.pbrEnvContrastAsLiveData.observeAsState(1f)
         val pbrRelief by viewModel.pbrReliefAsLiveData.observeAsState(1f)
         val pbrAmbient by viewModel.pbrAmbientAsLiveData.observeAsState(1f)
 
         PbrSlider("Dynamic light strength", pbrLight, 0f..12f) { viewModel.pbrLight = it }
-        PbrSlider("Environment reflection", pbrReflect, 0f..4.5f) { viewModel.pbrReflect = it }
+        PbrSlider("Dynamic-light reflections", pbrReflect, 0f..4.5f) { viewModel.pbrReflect = it }
         PbrSlider("Specular / shine", pbrShine, 0f..7.5f) { viewModel.pbrShine = it }
         PbrSlider("Roughness multiplier", pbrRough, 0.1f..3f) { viewModel.pbrRough = it }
         PbrSlider("PBR fill light", pbrFill, 0f..4.5f) { viewModel.pbrFill = it }
         PbrSlider("Metallic strength", pbrMetal, 0f..3f) { viewModel.pbrMetal = it }
         PbrSlider("Ambient occlusion strength", pbrAo, 0f..3f) { viewModel.pbrAo = it }
-        PbrSlider("Environment contrast", pbrEnvContrast, 0.25f..3f) { viewModel.pbrEnvContrast = it }
         PbrSlider("Relief depth", pbrRelief, 0f..4f) { viewModel.pbrRelief = it }
         PbrSlider("Surrounding light", pbrAmbient, 0f..3f) { viewModel.pbrAmbient = it }
         TextButton(onClick = { viewModel.resetPbrSettings() }) { Text("RESET PBR DEFAULTS") }
