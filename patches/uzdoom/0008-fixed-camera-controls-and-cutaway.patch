@@ -1,0 +1,265 @@
+diff --git a/src/p_tick.cpp b/src/p_tick.cpp
+index caf2b74..6cbac8e 100644
+--- a/src/p_tick.cpp
++++ b/src/p_tick.cpp
+@@ -100,26 +100,118 @@ void P_RunClientSideLogic()
+ 	primaryLevel->localEventManager->PostUiTick();
+ }
+ 
+-// Android launcher: under a fixed outside camera the stick moves towards the screen's directions,
+-// not towards where the player aims. The camera itself is made by launcher_fx.pk3, which declares
+-// these cvars.
+-static void P_LauncherScreenMove(player_t* player)
++// Android launcher: controls under a fixed outside camera (the camera itself is made by
++// launcher_fx.pk3, which declares the lfx_ cvars). The stick moves towards the screen's directions
++// whatever the aim is. The look input moves a crosshair around the player instead of turning the
++// view: over the floor when seen from above, in the plane of the screen when seen from the side.
++CVAR(Float, lfx_aim_dist, 192.f, CVAR_NOSAVE)	// how far the crosshair is, read by launcher_fx
++
++static float LauncherFloat(const char* name, float fallback)
++{
++	FBaseCVar* var = FindCVar(name, nullptr);
++	return var ? var->GetGenericRep(CVAR_Float).Float : fallback;
++}
++
++static bool LauncherBool(const char* name)
+ {
+-	if (!player->mo || (player->cmd.forwardmove == 0 && player->cmd.sidemove == 0)) return;
+-
+-	FBaseCVar* camera = FindCVar("lfx_cam", nullptr);
+-	FBaseCVar* follow = FindCVar("lfx_cam_follow", nullptr);
+-	FBaseCVar* screen = FindCVar("lfx_cam_screenmove", nullptr);
+-	FBaseCVar* yaw = FindCVar("lfx_cam_yaw", nullptr);
+-	if (!camera || !follow || !screen || !yaw) return;
+-	if (!camera->GetGenericRep(CVAR_Bool).Bool || follow->GetGenericRep(CVAR_Bool).Bool || !screen->GetGenericRep(CVAR_Bool).Bool) return;
+-
+-	const DAngle turn = DAngle::fromDeg(yaw->GetGenericRep(CVAR_Float).Float) - player->mo->Angles.Yaw;
+-	const int forward = player->cmd.forwardmove;
+-	const int side = player->cmd.sidemove;
+-	// sidemove is positive to the right, angles grow to the left
+-	player->cmd.forwardmove = (short)clamp(int(forward * turn.Cos() + side * turn.Sin()), -32767, 32767);
+-	player->cmd.sidemove = (short)clamp(int(side * turn.Cos() - forward * turn.Sin()), -32767, 32767);
++	FBaseCVar* var = FindCVar(name, nullptr);
++	return var && var->GetGenericRep(CVAR_Bool).Bool;
++}
++
++// the monster nearest to the aim gets the pitch, so those higher up or lower down can be hit
++static void P_LauncherAutoAim(AActor* mo, bool side)
++{
++	const double cone = LauncherFloat("lfx_autoaim_angle", 8.f);
++	const double range = LauncherFloat("lfx_autoaim_range", 768.f);
++	double best = cone;
++	AActor* target = nullptr;
++	DAngle pitch = nullAngle;
++
++	auto it = mo->Level->GetThinkerIterator<AActor>();
++	AActor* other;
++	while ((other = it.Next()))
++	{
++		if (other == mo || other->health <= 0 || !(other->flags & MF_SHOOTABLE) || !(other->flags3 & MF3_ISMONSTER)) continue;
++		if (other->flags & MF_FRIENDLY) continue;
++		const DVector2 to = mo->Vec2To(other);
++		const double flat = to.Length();
++		if (flat > range || flat < 1) continue;
++		const DAngle up = -VecToAngle(flat, (other->Z() + other->Height * 0.5) - (mo->Z() + mo->Height * 0.5 + 8));
++		double off = fabs(deltaangle(mo->Angles.Yaw, to.Angle()).Degrees());
++		// from the side the height is aimed by hand, so it has to be near that too
++		if (side) off = max(off, fabs(deltaangle(mo->Angles.Pitch, up).Degrees()));
++		if (off >= best || !P_CheckSight(mo, other, SF_IGNOREVISIBILITY)) continue;
++		best = off;
++		target = other;
++		pitch = up;
++	}
++	if (target) mo->Angles.Pitch = pitch;
++}
++
++static void P_LauncherControls(player_t* player)
++{
++	AActor* mo = player->mo;
++	if (!mo || player->health <= 0 || !LauncherBool("lfx_cam") || LauncherBool("lfx_cam_follow")) return;
++
++	usercmd_t& cmd = player->cmd;
++	const DAngle view = DAngle::fromDeg(LauncherFloat("lfx_cam_yaw", 0.f));
++	const bool side = LauncherFloat("lfx_cam_pitch", 70.f) < 30.f;
++
++	// the crosshair, right and up (or away) of the player as the screen shows it
++	static DVector2 aim[MAXPLAYERS];
++	static int lasttime[MAXPLAYERS];
++	const int number = int(player - players);
++	const bool fresh = mo->Level->maptime != lasttime[number] + 1;
++	lasttime[number] = mo->Level->maptime;
++
++	if (LauncherBool("lfx_freeaim"))
++	{
++		DVector2& cursor = aim[number];
++		const double reach = LauncherFloat("lfx_aim_reach", 256.f);
++		if (fresh)
++		{
++			const DAngle off = mo->Angles.Yaw - view;
++			cursor = side ? DVector2(off.Sin() > 0 ? -160. : 160., 0.) : DVector2(-off.Sin() * 160., off.Cos() * 160.);
++		}
++		// degrees of look input to map units
++		const double speed = LauncherFloat("lfx_aim_speed", 1.f) * 4. * 360. / 65536.;
++		cursor.X -= cmd.yaw * speed;
++		if (cmd.pitch != -32768) cursor.Y += cmd.pitch * speed;
++		else cursor.Y = 0;
++		if (cursor.Length() > reach) cursor *= reach / cursor.Length();
++		cmd.yaw = 0;
++		cmd.pitch = 0;
++
++		if (side)
++		{
++			// facing turns round with the crosshair's side of the player
++			if (fabs(cursor.X) > 4) mo->Angles.Yaw = view - DAngle::fromDeg(cursor.X > 0 ? 90. : -90.);
++			mo->Angles.Pitch = -VecToAngle(max(fabs(cursor.X), 8.), cursor.Y);
++		}
++		else
++		{
++			if (cursor.Length() > 4) mo->Angles.Yaw = view + VecToAngle(cursor.Y, -cursor.X);
++			mo->Angles.Pitch = nullAngle;
++		}
++		lfx_aim_dist = float(max(cursor.Length(), 32.));
++	}
++	else
++	{
++		if (!side) mo->Angles.Pitch = nullAngle;
++		lfx_aim_dist = 320.f;
++	}
++
++	if (LauncherBool("lfx_autoaim")) P_LauncherAutoAim(mo, side);
++
++	if (LauncherBool("lfx_cam_screenmove") && (cmd.forwardmove || cmd.sidemove))
++	{
++		const DAngle turn = view - mo->Angles.Yaw;
++		const int forward = side && LauncherBool("lfx_side_lockdepth") ? 0 : cmd.forwardmove;
++		const int across = cmd.sidemove;
++		// sidemove is positive to the right, angles grow to the left
++		cmd.forwardmove = (short)clamp(int(forward * turn.Cos() + across * turn.Sin()), -32767, 32767);
++		cmd.sidemove = (short)clamp(int(across * turn.Cos() - forward * turn.Sin()), -32767, 32767);
++	}
+ }
+ 
+ //==========================================================================
+@@ -280,7 +372,7 @@ void P_Ticker (void)
+ 		for (i = 0; i < MAXPLAYERS; i++)
+ 			if (Level->PlayerInGame(i))
+ 			{
+-				P_LauncherScreenMove(Level->Players[i]);
++				P_LauncherControls(Level->Players[i]);
+ 				P_PlayerThink(Level->Players[i]);
+ 			}
+ 
+diff --git a/src/rendering/hwrenderer/scene/hw_drawinfo.cpp b/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
+index 77a14ba..7c33fe3 100644
+--- a/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
++++ b/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
+@@ -485,8 +485,22 @@ HWDecal *HWDrawInfo::AddDecal(bool onmirror)
+ //
+ //-----------------------------------------------------------------------------
+ 
++// Android launcher: the outside camera of launcher_fx shows the level like a doll's house: no ceilings,
++// walls cut down to a chosen height. Negative when off. Set once for every scene drawn.
++float launcher_wallcut = -1.f;
++
++static void SetLauncherCutaway(const FRenderViewpoint& vp)
++{
++	launcher_wallcut = -1.f;
++	if (!vp.camera || strcmp(vp.camera->GetClass()->TypeName.GetChars(), "LauncherCamera") != 0) return;
++	FBaseCVar* on = FindCVar("lfx_cutaway", nullptr);
++	FBaseCVar* height = FindCVar("lfx_cut_height", nullptr);
++	if (on && height && on->GetGenericRep(CVAR_Bool).Bool) launcher_wallcut = max(height->GetGenericRep(CVAR_Float).Float, 0.f);
++}
++
+ void HWDrawInfo::CreateScene(bool drawpsprites)
+ {
++	SetLauncherCutaway(Viewpoint);
+ 	const auto &vp = Viewpoint;
+ 	angle_t a1 = FrustumAngle(); // horizontally clip the back of the viewport
+ 	mClipper->SafeAddClipRangeRealAngles(vp.Angles.Yaw.BAMs() + a1, vp.Angles.Yaw.BAMs() - a1);
+diff --git a/src/rendering/hwrenderer/scene/hw_flats.cpp b/src/rendering/hwrenderer/scene/hw_flats.cpp
+index 8af7d74..e94b0d8 100644
+--- a/src/rendering/hwrenderer/scene/hw_flats.cpp
++++ b/src/rendering/hwrenderer/scene/hw_flats.cpp
+@@ -320,6 +320,8 @@ void HWFlat::DrawFloodPlanes(HWDrawInfo *di, FRenderState &state)
+ //
+ //
+ //==========================================================================
++extern float launcher_wallcut;
++
+ void HWFlat::DrawFlat(HWDrawInfo *di, FRenderState &state, bool translucent)
+ {
+ #ifdef _DEBUG
+@@ -338,7 +340,7 @@ void HWFlat::DrawFlat(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 	state.SetObjectColor(FlatColor | 0xff000000);
+ 	state.SetAddColor(AddColor | 0xff000000);
+ 	state.ApplyTextureManipulation(TextureFx);
+-	if (plane.plane.dithertransflag) state.SetEffect(EFF_DITHERTRANS);
++	if (plane.plane.dithertransflag && launcher_wallcut < 0) state.SetEffect(EFF_DITHERTRANS);
+ 
+ 	if (hacktype & SSRF_PLANEHACK)
+ 	{
+@@ -424,8 +426,11 @@ inline void HWFlat::PutFlat(HWDrawInfo *di, bool fog)
+ //
+ //==========================================================================
+ 
++extern float launcher_wallcut;
++
+ void HWFlat::Process(HWDrawInfo *di, sector_t * model, int whichplane, bool fog)
+ {
++	if (launcher_wallcut >= 0 && whichplane == sector_t::ceiling) return;
+ 	plane.GetFromSector(model, whichplane);
+ 	model->ceilingplane.dithertransflag = false; // Resetting this every frame
+ 	model->floorplane.dithertransflag = false; // Resetting this every frame
+diff --git a/src/rendering/hwrenderer/scene/hw_walls.cpp b/src/rendering/hwrenderer/scene/hw_walls.cpp
+index 3be1a7c..3405fea 100644
+--- a/src/rendering/hwrenderer/scene/hw_walls.cpp
++++ b/src/rendering/hwrenderer/scene/hw_walls.cpp
+@@ -78,6 +78,8 @@ void SetSplitPlanes(FRenderState& state, const secplane_t& top, const secplane_t
+ //
+ //==========================================================================
+ 
++extern float launcher_wallcut;
++
+ void HWWall::RenderWall(FRenderState &state, int textured)
+ {
+ 	bool ditherT = false;
+@@ -87,6 +89,7 @@ void HWWall::RenderWall(FRenderState &state, int textured)
+ 		ditherT |= (type == RENDERWALL_TOP) && (seg->sidedef->Flags & WALLF_DITHERTRANS_TOP);
+ 		ditherT = ditherT || (seg->sidedef->Flags & WALLF_DITHERTRANS_MID);
+ 	}
++	if (launcher_wallcut >= 0) ditherT = false;
+ 	if (ditherT)
+ 	{
+ 		state.SetEffect(EFF_DITHERTRANS);
+@@ -636,8 +639,31 @@ const char HWWall::passflag[] = {
+ //
+ //
+ //==========================================================================
++extern float launcher_wallcut;
++
+ void HWWall::PutWall(HWWallDispatcher *di, bool translucent)
+ {
++	if (launcher_wallcut >= 0)
++	{
++		// what hangs from the ceiling goes, what stands on the floor is cut; steps stay as they are
++		if (type == RENDERWALL_TOP) return;
++		if (type == RENDERWALL_M1S || type == RENDERWALL_M2S || type == RENDERWALL_M2SNF)
++		{
++			for (int i = 0; i < 2; i++)
++			{
++				const int up = i == 0 ? UPLFT : UPRGT;
++				const int low = i == 0 ? LOLFT : LORGT;
++				const float limit = zbottom[i] + launcher_wallcut;
++				if (ztop[i] <= limit) continue;
++				const float part = (ztop[i] - limit) / (ztop[i] - zbottom[i]);
++				tcs[up].u += (tcs[low].u - tcs[up].u) * part;
++				tcs[up].v += (tcs[low].v - tcs[up].v) * part;
++				ztop[i] = limit;
++			}
++			if (ztop[0] <= zbottom[0] && ztop[1] <= zbottom[1]) return;
++		}
++	}
++
+ 	if (texture && texture->GetTranslucency() && passflag[type] == 2)
+ 	{
+ 		translucent = true;

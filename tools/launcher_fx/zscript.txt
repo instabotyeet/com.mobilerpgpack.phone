@@ -107,7 +107,12 @@ class LauncherEffectsHandler : StaticEventHandler
 		double distance = CVar.FindCVar("lfx_cam_distance").GetFloat();
 
 		Vector3 direction = (cos(yaw) * cos(tilt), sin(yaw) * cos(tilt), -sin(tilt));
-		Vector3 target = mo.pos + (0, 0, mo.height * 0.5) - direction * distance;
+		Vector3 target = mo.pos + (0, 0, mo.height * 0.5 + CVar.FindCVar("lfx_cam_height").GetFloat()) - direction * distance;
+		// look ahead: move the view some of the way towards the crosshair
+		double lead = CVar.FindCVar("lfx_cam_lead").GetFloat() * CVar.FindCVar("lfx_aim_dist").GetFloat();
+		if (lead > 0) target.xy += (cos(mo.angle), sin(mo.angle)) * lead;
+		double smooth = CVar.FindCVar("lfx_cam_smooth").GetFloat();
+		if (!fresh && smooth > 0 && (target - cam.pos).Length() < 512) target = cam.pos + (target - cam.pos) * (1.0 - smooth);
 
 		cam.SetOrigin(target, !fresh);
 		cam.A_SetAngle(yaw, fresh ? 0 : SPF_INTERPOLATE);
@@ -116,8 +121,6 @@ class LauncherEffectsHandler : StaticEventHandler
 		cam.tracer = mo;
 		players[number].camera = cam;
 
-		// seen from above, looking up or down only throws the shots off
-		if (tilt >= 30) mo.A_SetPitch(0);
 		UpdateMarker(number, distance);
 	}
 
@@ -131,7 +134,7 @@ class LauncherEffectsHandler : StaticEventHandler
 		}
 
 		double height = mo.height * 0.5 + mo.AttackZOffset * players[number].crouchfactor;
-		double range = 320;
+		double range = CVar.FindCVar("lfx_aim_dist").GetFloat();
 		FLineTraceData hit;
 		bool found = mo.LineTrace(mo.angle, range, mo.pitch, 0, height, data: hit);
 		Vector3 where = found ? hit.HitLocation - hit.HitDir * 8 : mo.Vec3Angle(range * cos(mo.pitch), mo.angle, height - range * sin(mo.pitch));
@@ -144,7 +147,8 @@ class LauncherEffectsHandler : StaticEventHandler
 		}
 		LauncherAimMarker marker = markers[number];
 		marker.SetOrigin(where, !fresh);
-		marker.A_SetScale(clamp(distance / 420.0, 0.5, 2.5));
+		marker.A_SetScale(clamp(distance / 420.0, 0.5, 2.5) * CVar.FindCVar("lfx_crosshair_size").GetFloat());
+		marker.alpha = CVar.FindCVar("lfx_crosshair_alpha").GetFloat();
 		marker.frame = found && hit.HitType == TRACE_HitActor ? 1 : 0;
 	}
 }
