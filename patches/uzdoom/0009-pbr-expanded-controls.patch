@@ -6,7 +6,7 @@ diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/g
 +EXTERN_CVAR(Float, r_pbr_metal)
 +EXTERN_CVAR(Float, r_pbr_ao)
 +EXTERN_CVAR(Float, r_pbr_envcontrast)
-@@ -176,1 +179,3 @@
+@@ -173,1 +176,3 @@
  	activeShader->muPBRTune.Set(pbrTune);
 +	const float pbrTuneExtra[4] = { r_pbr_metal, r_pbr_ao, r_pbr_envcontrast, 1.0f };
 +	activeShader->muPBRTuneExtra.Set(pbrTuneExtra);
@@ -16,7 +16,7 @@ diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_
 @@ -611,1 +611,2 @@
  		uniform vec4 uPBRTune;
 +		uniform vec4 uPBRTuneExtra;
-@@ -1085,1 +1086,2 @@
+@@ -1084,1 +1085,2 @@
  	muPBRTune.Init(hShader, "uPBRTune");
 +	muPBRTuneExtra.Init(hShader, "uPBRTuneExtra");
 diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
@@ -37,14 +37,12 @@ diff --git a/src/common/rendering/gles/gles_renderstate.cpp b/src/common/renderi
 @@ -63,1 +63,1 @@
 -	else if (self > 5.f) self = 5.f;
 +	else if (self > 7.5f) self = 7.5f;
-@@ -69,1 +69,1 @@
--	else if (self > 2.f) self = 2.f;
-+	else if (self > 3.f) self = 3.f;
 @@ -66,7 +66,22 @@
  CUSTOM_CVAR(Float, r_pbr_rough, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
  {
  	if (self < 0.1f) self = 0.1f;
- 	else if (self > 3.f) self = 3.f;
+-	else if (self > 2.f) self = 2.f;
++	else if (self > 3.f) self = 3.f;
  }
  
 +CUSTOM_CVAR(Float, r_pbr_metal, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
@@ -63,10 +61,7 @@ diff --git a/src/common/rendering/gles/gles_renderstate.cpp b/src/common/renderi
 +	else if (self > 3.f) self = 3.f;
 +}
  // a light at the viewer for PBR materials, which are flat without dynamic lights (material_pbr.fp)
-@@ -69,1 +84,1 @@
--	else if (self > 3.f) self = 3.f;
-+	else if (self > 4.5f) self = 4.5f;
-@@ -344,1 +359,3 @@
+@@ -329,1 +344,3 @@
  	activeShader->cur->muPBRTune.Set(pbrTune);
 +	const float pbrTuneExtra[4] = { r_pbr_metal, r_pbr_ao, r_pbr_envcontrast, 1.0f };
 +	activeShader->cur->muPBRTuneExtra.Set(pbrTuneExtra);
@@ -76,7 +71,7 @@ diff --git a/src/common/rendering/gles/gles_shader.cpp b/src/common/rendering/gl
 @@ -400,1 +400,2 @@
  		uniform vec4 uPBRTune;
 +		uniform vec4 uPBRTuneExtra;
-@@ -794,1 +795,2 @@
+@@ -793,1 +794,2 @@
  	shaderData->muPBRTune.Init(shaderData->hShader, "uPBRTune");
 +	shaderData->muPBRTuneExtra.Init(shaderData->hShader, "uPBRTuneExtra");
 diff --git a/src/common/rendering/gles/gles_shader.h b/src/common/rendering/gles/gles_shader.h
