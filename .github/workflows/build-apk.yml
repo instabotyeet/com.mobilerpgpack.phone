@@ -47,7 +47,7 @@ jobs:
         run: |
           sdkmanager --install \
             "platform-tools" \
-            "platforms;android-37-ext2" \
+            "platforms;android-37.2" \
             "build-tools;37.0.0" \
             "ndk;30.0.16248370" \
             "cmake;4.1.2"
