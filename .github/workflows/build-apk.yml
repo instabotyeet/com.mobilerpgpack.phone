@@ -55,6 +55,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # The repository contains an unrelated SDL3 example wrapper; the build uses ./gradlew.
+          validate-wrappers: false
 
       - name: Build Google debug APK
         env:
