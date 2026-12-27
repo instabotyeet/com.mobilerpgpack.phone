@@ -50,23 +50,41 @@ OptionMenu "LauncherPBRMenu"
 	Title "PBR materials"
 	StaticText "Only textures with PBR materials change"
 	StaticText " "
-	SafeCommand "Preset: Default", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1"
-	SafeCommand "Preset: Glossy", "r_pbr_light 1; r_pbr_reflect 0.8; r_pbr_shine 2; r_pbr_rough 0.5; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1"
-	SafeCommand "Preset: Wet", "r_pbr_light 1; r_pbr_reflect 1.2; r_pbr_shine 2.5; r_pbr_rough 0.25; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 0.7; gles_pbr_fill 1"
-	SafeCommand "Preset: Metal", "r_pbr_light 1; r_pbr_reflect 1.4; r_pbr_shine 1.5; r_pbr_rough 0.45; r_pbr_metal 2; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1"
-	SafeCommand "Preset: Matte", "r_pbr_light 1; r_pbr_reflect 0; r_pbr_shine 0.5; r_pbr_rough 1.6; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1"
-	SafeCommand "Preset: Strong relief", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 2.5; r_pbr_ao 2; r_pbr_ambient 1; gles_pbr_fill 2"
+	SafeCommand "Preset: Default", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
+	SafeCommand "Preset: Glossy", "r_pbr_light 1; r_pbr_reflect 0.8; r_pbr_shine 2; r_pbr_rough 0.5; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
+	SafeCommand "Preset: Wet", "r_pbr_light 1; r_pbr_reflect 1.2; r_pbr_shine 2.5; r_pbr_rough 0.25; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 0.7; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
+	SafeCommand "Preset: Metal", "r_pbr_light 1; r_pbr_reflect 1.4; r_pbr_shine 1.5; r_pbr_rough 0.45; r_pbr_metal 2; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
+	SafeCommand "Preset: Matte", "r_pbr_light 1; r_pbr_reflect 0; r_pbr_shine 0.5; r_pbr_rough 1.6; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
+	SafeCommand "Preset: Strong relief", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 2.5; r_pbr_ao 2; r_pbr_ambient 1; gles_pbr_fill 2; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
 	StaticText " "
+	Slider "Brightness", "r_pbr_exposure", 0.2, 2, 0.05, 2
+	StaticText "Terang gelap permukaan PBR. 1 = biasa."
+	Slider "Highlight limit", "r_pbr_softclip", 0, 1, 0.05, 2
+	StaticText "Elak jadi putih menyilau. 0 = tutup."
+	Slider "Saturation", "r_pbr_saturation", 0, 2, 0.05, 2
+	StaticText "Pekat warna. 0 = hitam putih."
+	Slider "Contrast", "r_pbr_contrast", 0.5, 1.5, 0.05, 2
+	StaticText "Beza gelap dengan terang."
 	Slider "Fill light", "gles_pbr_fill", 0, 4.5, 0.1, 2
+	StaticText "Lampu bantuan bila takde lampu dekat."
 	Slider "Strength of lights", "r_pbr_light", 0, 12, 0.25, 2
+	StaticText "Kuat mana lampu dalam map."
 	Slider "Surrounding light", "r_pbr_ambient", 0, 3, 0.1, 2
+	StaticText "Cahaya asas sekeliling."
 	Slider "Relief depth", "r_pbr_relief", 0, 4, 0.1, 2
+	StaticText "Dalam bonggol dan lekuk."
 	Slider "Crevice shadows", "r_pbr_ao", 0, 3, 0.1, 2
+	StaticText "Gelap di celah-celah."
 	Slider "Highlight", "r_pbr_shine", 0, 7.5, 0.25, 2
+	StaticText "Kilat titik cahaya."
 	Slider "Fake reflection", "r_pbr_reflect", 0, 4.5, 0.1, 2
-	Slider "Roughness (low = glossy)", "r_pbr_rough", 0.1, 3, 0.05, 2
+	StaticText "Pantulan tiruan, bukan bilik sebenar."
+	Slider "Roughness", "r_pbr_rough", 0.1, 3, 0.05, 2
+	StaticText "Rendah = licin, tinggi = kasar."
 	Slider "Metallic strength", "r_pbr_metal", 0, 3, 0.05, 2
+	StaticText "Berapa macam besi."
 	Slider "Reflection contrast", "r_pbr_envcontrast", 0.25, 3, 0.05, 2
+	StaticText "Tajam mana pantulan."
 }
 
 AddOptionMenu "OptionsMenu"
