@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build Debug APKs
+    name: Build Google Debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 180
 
@@ -56,19 +56,19 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Google and F-Droid debug APKs
+      - name: Build Google debug APK
         env:
           GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.parallel=false"
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace --max-workers=2 \
             -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8" \
-            assembleGoogleDebug assembleFdroidDebug
+            assembleGoogleDebug
 
-      - name: Upload APK files
+      - name: Upload Google APK
         uses: actions/upload-artifact@v4
         with:
-          name: Classic-Core-debug-APKs
-          path: app/build/outputs/apk/**/*.apk
+          name: Classic-Core-google-debug-APK
+          path: app/build/outputs/apk/google/debug/*.apk
           if-no-files-found: error
           retention-days: 14
