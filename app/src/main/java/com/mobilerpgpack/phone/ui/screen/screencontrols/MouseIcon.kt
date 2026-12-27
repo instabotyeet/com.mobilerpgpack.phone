@@ -1,5 +1,6 @@
 package com.mobilerpgpack.phone.ui.screen.screencontrols
 
+import com.mobilerpgpack.phone.engine.activity.GameSurface
 import android.annotation.SuppressLint
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -60,7 +61,9 @@ abstract class MouseIcon {
                         // screen's), and in the safe area mode it was off by the insets.
                         var surfaceWidth = area.width.toFloat()
                         var surfaceHeight = surfaceWidth * sdlHeight / sdlWidth
-                        if (surfaceHeight > area.height) {
+                        if (GameSurface.stretch) {
+                            surfaceHeight = area.height.toFloat()
+                        } else if (surfaceHeight > area.height) {
                             surfaceHeight = area.height.toFloat()
                             surfaceWidth = surfaceHeight * sdlWidth / sdlHeight
                         }

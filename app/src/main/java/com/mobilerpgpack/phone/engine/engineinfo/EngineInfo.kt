@@ -42,6 +42,7 @@ import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.SDLKeyboard
 import com.mobilerpgpack.phone.utils.GyroInput
 import com.mobilerpgpack.phone.utils.PreferencesStorage
 import com.mobilerpgpack.phone.utils.ScreenResolution
+import com.mobilerpgpack.phone.engine.activity.GameSurface
 import com.mobilerpgpack.phone.utils.SwappyJNILayer
 import com.mobilerpgpack.phone.utils.displayInSafeArea
 import com.mobilerpgpack.phone.utils.getComposableValue
@@ -236,6 +237,8 @@ abstract class EngineInfo(
         val customAspectRatio = preferencesStorage.customAspectRatio.value!!
         val customScreenResolution = preferencesStorage.customScreenResolution.value!!
         val customScreenResolutionWasSet = setScreenResolution(customScreenResolution)
+        // a typed resolution fills the screen; an aspect ratio on its own keeps its bars
+        GameSurface.stretch = customScreenResolutionWasSet
 
         if (!customAspectRatio.isEmpty() && !customScreenResolutionWasSet) {
             preserveCustomScreenAspectRatio(customAspectRatio)

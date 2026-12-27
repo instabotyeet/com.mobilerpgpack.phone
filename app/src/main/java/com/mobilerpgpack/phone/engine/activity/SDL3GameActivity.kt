@@ -18,6 +18,8 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.koin.core.qualifier.named
 import org.libsdl3.app.SDLActivity
+import org.libsdl3.app.SDLSurface
+import android.content.Context
 import kotlin.system.exitProcess
 
 internal class SDL3GameActivity : SDLActivity(), KoinComponent {
@@ -48,6 +50,8 @@ internal class SDL3GameActivity : SDLActivity(), KoinComponent {
         }
         forceLandscapeOrientation()
     }
+
+    override fun createSDLSurface(context: Context): SDLSurface = GameSurface(context)
 
     override fun loadLibraries() {
         super.loadLibraries()

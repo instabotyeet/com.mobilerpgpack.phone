@@ -1,5 +1,6 @@
 package com.mobilerpgpack.phone.ui.screen.screencontrols.sdl
 
+import com.mobilerpgpack.phone.engine.activity.GameSurface
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.compose.foundation.layout.Box
@@ -153,7 +154,7 @@ abstract class SDLScreenController : ScreenController(), KoinComponent {
                 var resultWidth = widthSize.toFloat()
                 var resultHeight = heightSize.toFloat()
                 // (a zero height made the aspect infinite and the sizes NaN: roundToInt threw)
-                if (gameWidth > 0 && gameHeight > 0 && !useTouchFullScreenMode) {
+                if (gameWidth > 0 && gameHeight > 0 && !useTouchFullScreenMode && !GameSurface.stretch) {
                     val myAspect = 1.0f * gameWidth / gameHeight
                     resultHeight = resultWidth / myAspect
                     if (resultHeight > heightSize) {
