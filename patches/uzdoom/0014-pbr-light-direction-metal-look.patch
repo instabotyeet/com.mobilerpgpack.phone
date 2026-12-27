@@ -1,0 +1,194 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index 97ebd53..25b9fa4 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -52,6 +52,8 @@ EXTERN_CVAR(Float, r_pbr_exposure)
+ EXTERN_CVAR(Float, r_pbr_saturation)
+ EXTERN_CVAR(Float, r_pbr_contrast)
+ EXTERN_CVAR(Float, r_pbr_softclip)
++EXTERN_CVAR(Float, r_pbr_lightdir)
++EXTERN_CVAR(Float, r_pbr_metallook)
+ EXTERN_CVAR(Float, r_wet)
+ EXTERN_CVAR(Float, r_wet_reflect)
+ EXTERN_CVAR(Float, r_wet_gloss)
+@@ -193,6 +195,8 @@ bool FGLRenderState::ApplyShader()
+ 	const float pbrTune2[4] = { r_pbr_metal, r_pbr_relief, r_pbr_ao, r_pbr_ambient };
+ 	activeShader->muPBRTune2.Set(pbrTune2);
+ 	activeShader->muPBRContrast.Set(r_pbr_envcontrast);
++	const float pbrLook[2] = { r_pbr_lightdir, r_pbr_metallook };
++	activeShader->muPBRLook.Set(pbrLook);
+ 	const float pbrColor[4] = { r_pbr_exposure, r_pbr_saturation, r_pbr_contrast, r_pbr_softclip };
+ 	activeShader->muPBRColor.Set(pbrColor);
+ 	const float wetA[4] = { mWetSurface ? (float)r_wet : 0.f, r_wet_reflect, r_wet_gloss, r_wet_dark };
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index 605b00d..351ea09 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -611,6 +611,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		uniform vec4 uPBRTune;
+ 		uniform vec4 uPBRTune2;
+ 		uniform float uPBRContrast;
++		uniform vec2 uPBRLook;
+ 		uniform vec4 uPBRColor;
+ 		uniform vec4 uWetA;
+ 		uniform vec4 uWetB;
+@@ -1091,6 +1092,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muPBRTune.Init(hShader, "uPBRTune");
+ 	muPBRTune2.Init(hShader, "uPBRTune2");
+ 	muPBRContrast.Init(hShader, "uPBRContrast");
++	muPBRLook.Init(hShader, "uPBRLook");
+ 	muPBRColor.Init(hShader, "uPBRColor");
+ 	muWetA.Init(hShader, "uWetA");
+ 	muWetB.Init(hShader, "uWetB");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index ec32721..cc98e26 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -285,6 +285,7 @@ private:
+ 	FBufferedUniform4f muPBRTune;
+ 	FBufferedUniform4f muPBRTune2;
+ 	FBufferedUniform1f muPBRContrast;
++	FBufferedUniform2f muPBRLook;
+ 	FBufferedUniform4f muPBRColor;
+ 	FBufferedUniform4f muWetA;
+ 	FBufferedUniform4f muWetB;
+diff --git a/src/common/rendering/gles/gles_renderstate.cpp b/src/common/rendering/gles/gles_renderstate.cpp
+index 240a818..751481e 100644
+--- a/src/common/rendering/gles/gles_renderstate.cpp
++++ b/src/common/rendering/gles/gles_renderstate.cpp
+@@ -51,7 +51,7 @@ CUSTOM_CVAR(Float, r_pbr_light, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ 	else if (self > 12.f) self = 12.f;
+ }
+ 
+-CUSTOM_CVAR(Float, r_pbr_reflect, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CUSTOM_CVAR(Float, r_pbr_reflect, 0.25f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ {
+ 	if (self < 0.f) self = 0.f;
+ 	else if (self > 4.5f) self = 4.5f;
+@@ -165,6 +165,18 @@ CUSTOM_CVAR(Float, r_wet_metal, 0.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ 	else if (self > 1.0f) self = 1.0f;
+ }
+ 
++CUSTOM_CVAR(Float, r_pbr_lightdir, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++{
++	if (self < 0.0f) self = 0.0f;
++	else if (self > 1.0f) self = 1.0f;
++}
++
++CUSTOM_CVAR(Float, r_pbr_metallook, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++{
++	if (self < 0.0f) self = 0.0f;
++	else if (self > 1.0f) self = 1.0f;
++}
++
+ CUSTOM_CVAR(Float, r_pbr_relief, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ {
+ 	if (self < 0.f) self = 0.f;
+@@ -444,6 +456,8 @@ bool FGLRenderState::ApplyShader()
+ 	const float pbrTune2[4] = { r_pbr_metal, r_pbr_relief, r_pbr_ao, r_pbr_ambient };
+ 	activeShader->cur->muPBRTune2.Set(pbrTune2);
+ 	activeShader->cur->muPBRContrast.Set(r_pbr_envcontrast);
++	const float pbrLook[2] = { r_pbr_lightdir, r_pbr_metallook };
++	activeShader->cur->muPBRLook.Set(pbrLook);
+ 	const float pbrColor[4] = { r_pbr_exposure, r_pbr_saturation, r_pbr_contrast, r_pbr_softclip };
+ 	activeShader->cur->muPBRColor.Set(pbrColor);
+ 	activeShader->cur->muAddColor.Set(mStreamData.uAddColor);
+diff --git a/src/common/rendering/gles/gles_shader.cpp b/src/common/rendering/gles/gles_shader.cpp
+index e3ff8ad..eae6a6d 100644
+--- a/src/common/rendering/gles/gles_shader.cpp
++++ b/src/common/rendering/gles/gles_shader.cpp
+@@ -400,6 +400,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
+ 		uniform vec4 uPBRTune;
+ 		uniform vec4 uPBRTune2;
+ 		uniform float uPBRContrast;
++		uniform vec2 uPBRLook;
+ 		uniform vec4 uPBRColor;
+ 
+ 		// matrices
+@@ -796,6 +797,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
+ 	shaderData->muPBRTune.Init(shaderData->hShader, "uPBRTune");
+ 	shaderData->muPBRTune2.Init(shaderData->hShader, "uPBRTune2");
+ 	shaderData->muPBRContrast.Init(shaderData->hShader, "uPBRContrast");
++	shaderData->muPBRLook.Init(shaderData->hShader, "uPBRLook");
+ 	shaderData->muPBRColor.Init(shaderData->hShader, "uPBRColor");
+ 	shaderData->muAddColor.Init(shaderData->hShader, "uAddColor");
+ 	shaderData->muTextureAddColor.Init(shaderData->hShader, "uTextureAddColor");
+diff --git a/src/common/rendering/gles/gles_shader.h b/src/common/rendering/gles/gles_shader.h
+index f60dbe8..f2d8ede 100644
+--- a/src/common/rendering/gles/gles_shader.h
++++ b/src/common/rendering/gles/gles_shader.h
+@@ -365,6 +365,7 @@ public: class ShaderVariantData
+ 		FBufferedUniform4f muPBRTune;
+ 		FBufferedUniform4f muPBRTune2;
+ 		FBufferedUniform1f muPBRContrast;
++		FBufferedUniform2f muPBRLook;
+ 		FBufferedUniform4f muPBRColor;
+ 		FBufferedUniform1f muTimer;
+ #ifdef NPOT_EMULATION
+diff --git a/wadsrc/static/shaders/glsl/material_pbr.fp b/wadsrc/static/shaders/glsl/material_pbr.fp
+index 828f1ef..8fd30ab 100644
+--- a/wadsrc/static/shaders/glsl/material_pbr.fp
++++ b/wadsrc/static/shaders/glsl/material_pbr.fp
+@@ -121,6 +121,8 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 					attenuation *= spotLightAttenuation(lightpos, lightspot1.xyz, lightspot2.x, lightspot2.y);
+ 				if (lightcolor.a < 0.0)
+ 					attenuation *= clamp(dot(N, L), 0.0, 1.0); // Sign bit is the attenuated light flag
++				else // the other lights face the normal map too, a little past the edge so nothing turns black
++					attenuation *= mix(1.0, clamp((dot(N, L) + 0.25) / 1.25, 0.0, 1.0) * 1.2, uPBRLook.x);
+ 
+ 				if (attenuation > 0.0)
+ 				{
+@@ -161,6 +163,8 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 					attenuation *= spotLightAttenuation(lightpos, lightspot1.xyz, lightspot2.x, lightspot2.y);
+ 				if (lightcolor.a < 0.0)
+ 					attenuation *= clamp(dot(N, L), 0.0, 1.0); // Sign bit is the attenuated light flag
++				else // the other lights face the normal map too, a little past the edge so nothing turns black
++					attenuation *= mix(1.0, clamp((dot(N, L) + 0.25) / 1.25, 0.0, 1.0) * 1.2, uPBRLook.x);
+ 
+ 				if (attenuation > 0.0)
+ 				{
+@@ -211,8 +215,8 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 	{
+ 		vec3 R = reflect(-V, N);
+ 		float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+-		float strips = pow(max(sin(atan(R.z, R.x + 0.0001) * 4.0), 0.0), 8.0) * smoothstep(-0.2, 0.5, R.y);
+-		float env = mix(0.03, 0.8, up * up) + 1.5 * strips * (1.0 - roughness);
++		float strips = pow(max(sin(atan(R.z, R.x + 0.0001) * 4.0), 0.0), 2.0) * smoothstep(-0.2, 0.5, R.y);
++		float env = mix(0.03, 0.8, up * up) + 0.45 * strips * (1.0 - roughness);
+ 		env = pow(max(env, 0.0001), max(uPBRContrast, 0.1));
+ 		float gloss = 1.0 - roughness;
+ 		vec3 envF = fresnelSchlickRoughness(clamp(dot(N, V), 0.0, 1.0), F0, roughness);
+@@ -238,6 +242,18 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 	//vec3 ambient = (kD * diffuse + specular) * ao;
+ 	vec3 ambient = (kD * diffuse) * ao * uPBRTune2.w / (1.0 + 0.4 * uPBRFill);
+ 
++	// metal has hardly any colour of its own: it shows what is around it, bright above and dark below,
++	// in its own tint
++	float metalness = metallic * uPBRLook.y;
++	if (metalness > 0.0)
++	{
++		vec3 bounce = reflect(-V, N);
++		float sky = clamp(bounce.y * 0.5 + 0.5, 0.0, 1.0);
++		float band = pow(clamp(1.0 - abs(bounce.y - 0.15) * 3.0, 0.0, 1.0), 2.0);
++		float mirrored = 0.1 + 1.6 * sky * sky + band * (1.0 - roughness) * 0.9;
++		ambient = mix(ambient, ambient * mirrored, metalness);
++	}
++
+ 	vec3 color = max(ambient + Lo, vec3(0.0));
+ 
+ 	// Tonemap (reinhard) and apply sRGB gamma
+diff --git a/wadsrc/static/shaders_gles/glsl/material_pbr.fp b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
+index f18e390..4c7fa54 100644
+--- a/wadsrc/static/shaders_gles/glsl/material_pbr.fp
++++ b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
+@@ -170,8 +170,8 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 	{
+ 		vec3 R = reflect(-V, N);
+ 		float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+-		float strips = pow(max(sin(atan(R.z, R.x + 0.0001) * 4.0), 0.0), 8.0) * smoothstep(-0.2, 0.5, R.y);
+-		float env = mix(0.03, 0.8, up * up) + 1.5 * strips * (1.0 - roughness);
++		float strips = pow(max(sin(atan(R.z, R.x + 0.0001) * 4.0), 0.0), 2.0) * smoothstep(-0.2, 0.5, R.y);
++		float env = mix(0.03, 0.8, up * up) + 0.45 * strips * (1.0 - roughness);
+ 		env = pow(max(env, 0.0001), max(uPBRContrast, 0.1));
+ 		float gloss = 1.0 - roughness;
+ 		vec3 envF = fresnelSchlickRoughness(clamp(dot(N, V), 0.0, 1.0), F0, roughness);

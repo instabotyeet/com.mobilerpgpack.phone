@@ -123,12 +123,12 @@ OptionMenu "LauncherPBRMenu"
 	Title "PBR materials"
 	StaticText "Only textures with PBR materials change"
 	StaticText " "
-	SafeCommand "Preset: Default", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
-	SafeCommand "Preset: Glossy", "r_pbr_light 1; r_pbr_reflect 0.8; r_pbr_shine 2; r_pbr_rough 0.5; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
-	SafeCommand "Preset: Wet", "r_pbr_light 1; r_pbr_reflect 1.2; r_pbr_shine 2.5; r_pbr_rough 0.25; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 0.7; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
-	SafeCommand "Preset: Metal", "r_pbr_light 1; r_pbr_reflect 1.4; r_pbr_shine 1.5; r_pbr_rough 0.45; r_pbr_metal 2; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
-	SafeCommand "Preset: Matte", "r_pbr_light 1; r_pbr_reflect 0; r_pbr_shine 0.5; r_pbr_rough 1.6; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
-	SafeCommand "Preset: Strong relief", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 2.5; r_pbr_ao 2; r_pbr_ambient 1; gles_pbr_fill 2; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1"
+	SafeCommand "Preset: Default", "r_pbr_light 1; r_pbr_reflect 0.25; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
+	SafeCommand "Preset: Glossy", "r_pbr_light 1; r_pbr_reflect 0.8; r_pbr_shine 2; r_pbr_rough 0.5; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
+	SafeCommand "Preset: Wet", "r_pbr_light 1; r_pbr_reflect 1.2; r_pbr_shine 2.5; r_pbr_rough 0.25; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 0.7; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
+	SafeCommand "Preset: Metal", "r_pbr_light 1; r_pbr_reflect 1.4; r_pbr_shine 1.5; r_pbr_rough 0.45; r_pbr_metal 2; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
+	SafeCommand "Preset: Matte", "r_pbr_light 1; r_pbr_reflect 0; r_pbr_shine 0.5; r_pbr_rough 1.6; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
+	SafeCommand "Preset: Strong relief", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 2.5; r_pbr_ao 2; r_pbr_ambient 1; gles_pbr_fill 2; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
 	StaticText " "
 	Slider "Brightness", "r_pbr_exposure", 0.2, 2, 0.05, 2
 	StaticText "Terang gelap permukaan PBR. 1 = biasa."
@@ -144,6 +144,10 @@ OptionMenu "LauncherPBRMenu"
 	StaticText "Kuat mana lampu dalam map."
 	Slider "Surrounding light", "r_pbr_ambient", 0, 3, 0.1, 2
 	StaticText "Cahaya asas sekeliling."
+	Slider "Light direction", "r_pbr_lightdir", 0, 1, 0.05, 2
+	StaticText "Bonggol ikut arah lampu. 0 = lama."
+	Slider "Metal look", "r_pbr_metallook", 0, 1, 0.05, 2
+	StaticText "Besi nampak lain dari batu."
 	Slider "Relief depth", "r_pbr_relief", 0, 4, 0.1, 2
 	StaticText "Dalam bonggol dan lekuk."
 	Slider "Crevice shadows", "r_pbr_ao", 0, 3, 0.1, 2
