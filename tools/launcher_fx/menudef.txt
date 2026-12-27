@@ -45,6 +45,46 @@ OptionMenu "LauncherGradeMenu"
 	Slider "Faded film", "lfx_fade", 0, 1, 0.05, 2
 }
 
+OptionValue "LauncherXhStyle"
+{
+	0, "Cross"
+	1, "Cross + dot"
+	2, "Dot"
+	3, "Circle + dot"
+}
+
+OptionValue "LauncherXhColor"
+{
+	0, "Green"
+	1, "White"
+	2, "Cyan"
+	3, "Yellow"
+	4, "Red"
+	5, "Pink"
+}
+
+OptionMenu "LauncherCrosshairMenu"
+{
+	Title "HD crosshair"
+	SafeCommand "Turn on (hides the old one)", "lfx_xh 1; crosshair 0"
+	SafeCommand "Turn off (old one returns)", "lfx_xh 0; crosshair 1"
+	StaticText " "
+	Option "Shape", "lfx_xh_style", "LauncherXhStyle"
+	Option "Colour", "lfx_xh_color", "LauncherXhColor"
+	Option "Red on enemies", "lfx_xh_enemy", "OnOff"
+	StaticText "Jadi merah bila kena sasaran."
+	Slider "Size", "lfx_xh_size", 0.5, 3.0, 0.1, 1
+	StaticText "Besar keseluruhan."
+	Slider "Thickness", "lfx_xh_thick", 0.5, 2.5, 0.1, 1
+	StaticText "Tebal garisan dan titik."
+	Slider "Gap", "lfx_xh_gap", 0.0, 30.0, 1.0, 0
+	StaticText "Jarak dari tengah."
+	Slider "Dynamic spread", "lfx_xh_spread", 0.0, 3.0, 0.1, 1
+	StaticText "Kembang bila gerak/tembak. 0 = tetap."
+	Slider "Opacity", "lfx_xh_alpha", 0.2, 1.0, 0.05, 2
+	StaticText "Berapa jelas."
+}
+
 OptionMenu "LauncherWetMenu"
 {
 	Title "Wet surfaces"
@@ -186,6 +226,7 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Item grows and shrinks", "lfx_glow_breathe", 0.0, 0.4, 0.02, 2
 	Slider "Range", "lfx_glow_range", 128.0, 2048.0, 64.0, 0
 	StaticText " "
+	Submenu "HD crosshair...", "LauncherCrosshairMenu"
 	Submenu "Wet surfaces...", "LauncherWetMenu"
 	Submenu "PBR materials...", "LauncherPBRMenu"
 	Submenu "Colour grading...", "LauncherGradeMenu"

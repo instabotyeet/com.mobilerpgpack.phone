@@ -8,6 +8,10 @@ class LauncherEffectsHandler : StaticEventHandler
 
 	Array<Inventory> glowing;
 
+	// how far the crosshair is open, this tic and the last, and whether a monster is under it
+	double spread, lastSpread;
+	bool onEnemy;
+
 	override void WorldLoaded(WorldEvent e)
 	{
 		glowing.Clear();
@@ -24,10 +28,88 @@ class LauncherEffectsHandler : StaticEventHandler
 		PPShader.SetEnabled("LauncherBodycam", lens && whole);
 		PPShader.SetEnabled("LauncherBodycamWorld", lens && !whole);
 		PPShader.SetEnabled("LauncherGrade", grade && grade.GetBool());
+		DrawCrosshair(e.FracTic);
+	}
+
+	// ui side: the pieces are drawn around the middle of the view
+	private ui void Piece(String name, double x, double y, double w, double h, Color shade, double alpha)
+	{
+		TextureID tex = TexMan.CheckForTexture("graphics/lfx/" .. name .. ".png", TexMan.Type_Any);
+		if (!tex.IsValid()) return;
+		Screen.DrawTexture(tex, false, x, y, DTA_DestWidthF, w, DTA_DestHeightF, h,
+			DTA_CenterOffset, true, DTA_Color, shade, DTA_Alpha, alpha);
+	}
+
+	private ui void DrawCrosshair(double frac)
+	{
+		let on = CVar.FindCVar("lfx_xh");
+		if (!on || !on.GetBool() || automapactive) return;
+		PlayerInfo p = players[consoleplayer];
+		// an outside camera has its own marker in the level
+		if (!p.mo || p.mo.health <= 0 || p.camera != p.mo) return;
+
+		int x, y, w, h;
+		[x, y, w, h] = Screen.GetViewWindow();
+		double cx = x + w * 0.5, cy = y + h * 0.5;
+		double unit = Screen.GetHeight() / 1080.0 * CVar.FindCVar("lfx_xh_size").GetFloat();
+		double alpha = CVar.FindCVar("lfx_xh_alpha").GetFloat();
+		double open = lastSpread + (spread - lastSpread) * frac;
+
+		Color shade = Color(255, 64, 255, 64);
+		int pick = CVar.FindCVar("lfx_xh_color").GetInt();
+		if (pick == 1) shade = Color(255, 255, 255, 255);
+		else if (pick == 2) shade = Color(255, 48, 232, 255);
+		else if (pick == 3) shade = Color(255, 255, 224, 48);
+		else if (pick == 4) shade = Color(255, 255, 48, 48);
+		else if (pick == 5) shade = Color(255, 255, 80, 208);
+		if (onEnemy && CVar.FindCVar("lfx_xh_enemy").GetBool()) shade = Color(255, 255, 32, 32);
+
+		int style = CVar.FindCVar("lfx_xh_style").GetInt();
+		double thick = CVar.FindCVar("lfx_xh_thick").GetFloat();
+		if (style == 0 || style == 1)
+		{
+			double len = 18 * unit, wide = 6 * unit * thick;
+			double off = (CVar.FindCVar("lfx_xh_gap").GetFloat() + open) * unit + len * 0.5;
+			Piece("xh_barv", cx, cy - off, wide, len, shade, alpha);
+			Piece("xh_barv", cx, cy + off, wide, len, shade, alpha);
+			Piece("xh_barh", cx - off, cy, len, wide, shade, alpha);
+			Piece("xh_barh", cx + off, cy, len, wide, shade, alpha);
+		}
+		if (style == 1 || style == 2 || style == 3)
+		{
+			double point = 8 * unit * thick;
+			Piece("xh_dot", cx, cy, point, point, shade, alpha);
+		}
+		if (style == 3)
+		{
+			double ring = (CVar.FindCVar("lfx_xh_gap").GetFloat() * 2 + 26 + open * 2) * unit;
+			Piece("xh_ring", cx, cy, ring, ring, shade, alpha);
+		}
+	}
+
+	// walking and shooting open the crosshair, standing still closes it; crouching holds it tighter
+	private void UpdateSpread()
+	{
+		PlayerInfo p = players[consoleplayer];
+		PlayerPawn mo = p.mo;
+		if (!mo) return;
+		lastSpread = spread;
+		double amount = CVar.FindCVar("lfx_xh_spread").GetFloat();
+		double target = mo.vel.xy.Length() * 2.2 + abs(mo.vel.z) * 3.0;
+		if (p.cmd.buttons & (BT_ATTACK | BT_ALTATTACK)) target += 22;
+		target *= amount * (p.crouchfactor < 0.9 ? 0.5 : 1.0);
+		// opens fast, closes gently
+		spread += (target - spread) * (target > spread ? 0.55 : 0.18);
+
+		double height = mo.height * 0.5 + mo.AttackZOffset * p.crouchfactor;
+		FLineTraceData hit;
+		onEnemy = mo.LineTrace(mo.angle, 4096, mo.pitch, 0, height, data: hit) && hit.HitType == TRACE_HitActor
+			&& hit.HitActor && hit.HitActor.bIsMonster && hit.HitActor.health > 0;
 	}
 
 	override void WorldTick()
 	{
+		UpdateSpread();
 		for (int i = 0; i < MAXPLAYERS; i++)
 		{
 			if (playeringame[i] && players[i].mo) UpdateCamera(i);
@@ -151,7 +233,7 @@ class LauncherEffectsHandler : StaticEventHandler
 		}
 		LauncherAimMarker marker = markers[number];
 		marker.SetOrigin(where, !fresh);
-		marker.A_SetScale(clamp(distance / 420.0, 0.5, 2.5) * CVar.FindCVar("lfx_crosshair_size").GetFloat());
+		marker.A_SetScale(clamp(distance / 420.0, 0.5, 2.5) * CVar.FindCVar("lfx_crosshair_size").GetFloat() * (1.0 + spread / 60.0));
 		marker.alpha = CVar.FindCVar("lfx_crosshair_alpha").GetFloat();
 		marker.frame = found && hit.HitType == TRACE_HitActor ? 1 : 0;
 	}

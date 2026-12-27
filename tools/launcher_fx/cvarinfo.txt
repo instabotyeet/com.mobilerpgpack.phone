@@ -1,3 +1,13 @@
+server bool lfx_xh = false;
+server int lfx_xh_style = 1;
+server int lfx_xh_color = 0;
+server float lfx_xh_size = 1.0;
+server float lfx_xh_thick = 1.0;
+server float lfx_xh_gap = 7.0;
+server float lfx_xh_spread = 1.0;
+server float lfx_xh_alpha = 0.95;
+server bool lfx_xh_enemy = true;
+
 server bool lfx_bodycam = false;
 server bool lfx_bodycam_weapon = false;
 server float lfx_fisheye = 0.45;
