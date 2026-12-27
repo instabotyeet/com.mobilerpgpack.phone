@@ -1,0 +1,302 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index 906e05e..1361d10 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -42,6 +42,10 @@ EXTERN_CVAR(Bool, r_batch_multidraw)
+ 
+ // defined with the GLES renderer's state (gles_renderstate.cpp)
+ EXTERN_CVAR(Float, gles_pbr_fill)
++EXTERN_CVAR(Float, r_pbr_light)
++EXTERN_CVAR(Float, r_pbr_reflect)
++EXTERN_CVAR(Float, r_pbr_shine)
++EXTERN_CVAR(Float, r_pbr_rough)
+ 
+ namespace OpenGLRenderer
+ {
+@@ -165,6 +169,8 @@ bool FGLRenderState::ApplyShader()
+ 	activeShader->muClipSplit.Set(mClipSplit);
+ 	activeShader->muSpecularMaterial.Set(mGlossiness, mSpecularLevel);
+ 	activeShader->muPBRFill.Set(gles_pbr_fill);
++	const float pbrTune[4] = { r_pbr_light, r_pbr_reflect, r_pbr_shine, r_pbr_rough };
++	activeShader->muPBRTune.Set(pbrTune);
+ 	activeShader->muAddColor.Set(mStreamData.uAddColor);
+ 	activeShader->muTextureAddColor.Set(mStreamData.uTextureAddColor);
+ 	activeShader->muTextureModulateColor.Set(mStreamData.uTextureModulateColor);
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index e1d71e3..a4492b0 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -608,6 +608,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		// Blinn glossiness and specular level
+ 		uniform vec2 uSpecularMaterial;
+ 		uniform float uPBRFill;
++		uniform vec4 uPBRTune;
+ 
+ 		// matrices
+ 		uniform mat4 ModelMatrix;
+@@ -1080,6 +1081,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muAlphaThreshold.Init(hShader, "uAlphaThreshold");
+ 	muSpecularMaterial.Init(hShader, "uSpecularMaterial");
+ 	muPBRFill.Init(hShader, "uPBRFill");
++	muPBRTune.Init(hShader, "uPBRTune");
+ 	muAddColor.Init(hShader, "uAddColor");
+ 	muTextureAddColor.Init(hShader, "uTextureAddColor");
+ 	muTextureModulateColor.Init(hShader, "uTextureModulateColor");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index 91b22ca..1beba7f 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -282,6 +282,7 @@ private:
+ 	FBufferedUniform1f muAlphaThreshold;
+ 	FBufferedUniform2f muSpecularMaterial;
+ 	FBufferedUniform1f muPBRFill;
++	FBufferedUniform4f muPBRTune;
+ 	FBufferedUniform1f muTimer;
+ #ifdef NPOT_EMULATION
+ 	FBufferedUniform2f muNpotEmulation;
+diff --git a/src/common/rendering/gles/gles_renderstate.cpp b/src/common/rendering/gles/gles_renderstate.cpp
+index 5041a4a..2fdc44f 100644
+--- a/src/common/rendering/gles/gles_renderstate.cpp
++++ b/src/common/rendering/gles/gles_renderstate.cpp
+@@ -45,6 +45,30 @@
+ EXTERN_CVAR(Bool, gl_es_persistent_buffers)
+ EXTERN_CVAR(Bool, r_batch_multidraw)
+ 
++CUSTOM_CVAR(Float, r_pbr_light, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++{
++	if (self < 0.f) self = 0.f;
++	else if (self > 8.f) self = 8.f;
++}
++
++CUSTOM_CVAR(Float, r_pbr_reflect, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++{
++	if (self < 0.f) self = 0.f;
++	else if (self > 3.f) self = 3.f;
++}
++
++CUSTOM_CVAR(Float, r_pbr_shine, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++{
++	if (self < 0.f) self = 0.f;
++	else if (self > 5.f) self = 5.f;
++}
++
++CUSTOM_CVAR(Float, r_pbr_rough, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++{
++	if (self < 0.1f) self = 0.1f;
++	else if (self > 2.f) self = 2.f;
++}
++
+ // a light at the viewer for PBR materials, which are flat without dynamic lights (material_pbr.fp)
+ CUSTOM_CVAR(Float, gles_pbr_fill, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ {
+@@ -301,6 +325,8 @@ bool FGLRenderState::ApplyShader()
+ 	activeShader->cur->muClipSplit.Set(mClipSplit);
+ 	activeShader->cur->muSpecularMaterial.Set(mGlossiness, mSpecularLevel);
+ 	activeShader->cur->muPBRFill.Set(gles_pbr_fill);
++	const float pbrTune[4] = { r_pbr_light, r_pbr_reflect, r_pbr_shine, r_pbr_rough };
++	activeShader->cur->muPBRTune.Set(pbrTune);
+ 	activeShader->cur->muAddColor.Set(mStreamData.uAddColor);
+ 	activeShader->cur->muTextureAddColor.Set(mStreamData.uTextureAddColor);
+ 	activeShader->cur->muTextureModulateColor.Set(mStreamData.uTextureModulateColor);
+diff --git a/src/common/rendering/gles/gles_shader.cpp b/src/common/rendering/gles/gles_shader.cpp
+index 206bb69..72ce25c 100644
+--- a/src/common/rendering/gles/gles_shader.cpp
++++ b/src/common/rendering/gles/gles_shader.cpp
+@@ -397,6 +397,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
+ 		// Blinn glossiness and specular level
+ 		uniform vec2 uSpecularMaterial;
+ 		uniform float uPBRFill;
++		uniform vec4 uPBRTune;
+ 
+ 		// matrices
+ 		uniform mat4 ModelMatrix;
+@@ -789,6 +790,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
+ 	shaderData->muAlphaThreshold.Init(shaderData->hShader, "uAlphaThreshold");
+ 	shaderData->muSpecularMaterial.Init(shaderData->hShader, "uSpecularMaterial");
+ 	shaderData->muPBRFill.Init(shaderData->hShader, "uPBRFill");
++	shaderData->muPBRTune.Init(shaderData->hShader, "uPBRTune");
+ 	shaderData->muAddColor.Init(shaderData->hShader, "uAddColor");
+ 	shaderData->muTextureAddColor.Init(shaderData->hShader, "uTextureAddColor");
+ 	shaderData->muTextureModulateColor.Init(shaderData->hShader, "uTextureModulateColor");
+diff --git a/src/common/rendering/gles/gles_shader.h b/src/common/rendering/gles/gles_shader.h
+index d58ed75..790044b 100644
+--- a/src/common/rendering/gles/gles_shader.h
++++ b/src/common/rendering/gles/gles_shader.h
+@@ -362,6 +362,7 @@ public: class ShaderVariantData
+ 		FBufferedUniform1f muAlphaThreshold;
+ 		FBufferedUniform2f muSpecularMaterial;
+ 		FBufferedUniform1f muPBRFill;
++		FBufferedUniform4f muPBRTune;
+ 		FBufferedUniform1f muTimer;
+ #ifdef NPOT_EMULATION
+ 		FBufferedUniform2f muNpotEmulation;
+diff --git a/src/common/scripting/interface/vmnatives.cpp b/src/common/scripting/interface/vmnatives.cpp
+index 3a48f01..7aef93f 100644
+--- a/src/common/scripting/interface/vmnatives.cpp
++++ b/src/common/scripting/interface/vmnatives.cpp
+@@ -406,6 +406,41 @@ DEFINE_ACTION_FUNCTION_NATIVE(DHUDFont, Create, CreateHudFont)
+ //
+ //==========================================================================
+ 
++// the colour a graphic glows with: its pixels averaged, the vivid and bright ones counting most
++static int GetGlowColor(int texid)
++{
++	auto game = TexMan.GetGameTexture(FSetTextureID(texid));
++	if (!game || !game->GetTexture()) return 0;
++	auto bitmap = game->GetTexture()->GetBgraBitmap(nullptr);
++	double r = 0, g = 0, b = 0, total = 0;
++	for (int y = 0; y < bitmap.GetHeight(); y++)
++	{
++		const uint8_t* p = bitmap.GetPixels() + y * bitmap.GetPitch();
++		for (int x = 0; x < bitmap.GetWidth(); x++, p += 4)
++		{
++			if (p[3] < 128) continue;
++			const int high = max(max(p[0], p[1]), p[2]);
++			const int low = min(min(p[0], p[1]), p[2]);
++			const double weight = 1 + double(high - low) * high / 255.;
++			b += p[0] * weight;
++			g += p[1] * weight;
++			r += p[2] * weight;
++			total += weight;
++		}
++	}
++	const double top = max(max(r, g), b);
++	if (total <= 0 || top <= 0) return 0;
++	// full brightness, only the hue is the item's
++	return PalEntry(255, uint8_t(r * 255 / top), uint8_t(g * 255 / top), uint8_t(b * 255 / top));
++}
++
++DEFINE_ACTION_FUNCTION_NATIVE(_TexMan, GetGlowColor, GetGlowColor)
++{
++	PARAM_PROLOGUE;
++	PARAM_INT(tex);
++	ACTION_RETURN_INT(GetGlowColor(tex));
++}
++
+ DEFINE_ACTION_FUNCTION(_TexMan, GetName)
+ {
+ 	PARAM_PROLOGUE;
+diff --git a/src/rendering/hwrenderer/hw_dynlightdata.cpp b/src/rendering/hwrenderer/hw_dynlightdata.cpp
+index c99a1a3..483c83e 100644
+--- a/src/rendering/hwrenderer/hw_dynlightdata.cpp
++++ b/src/rendering/hwrenderer/hw_dynlightdata.cpp
+@@ -43,6 +43,10 @@ CVAR (Bool, gl_light_particles, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG);
+ // Sets up the parameters to render one dynamic light onto one plane
+ //
+ //==========================================================================
++// lights further from the viewer than this are left out (0: no limit). Only what the BSP found visible is
++// lit at all, this also spares the far away part of it.
++CVAR(Float, r_lightrange, 1536.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
+ bool GetLight(FDynLightData& dld, int group, Plane & p, FDynamicLight * light, bool checkside, double ticFrac = 1.0)
+ {
+ 	DVector3 pos = light->PosRelative(group);
+@@ -57,6 +61,8 @@ bool GetLight(FDynLightData& dld, int group, Plane & p, FDynamicLight * light, b
+ 		return false;
+ 	}
+ 
++	if (r_lightrange > 0 && (pos - r_viewpoint.Pos).Length() - radius > r_lightrange) return false;
++
+ 	AddLightToList(dld, group, light, false, ticFrac);
+ 	return true;
+ }
+diff --git a/wadsrc/static/shaders/glsl/material_pbr.fp b/wadsrc/static/shaders/glsl/material_pbr.fp
+index 264ca90..457ee43 100644
+--- a/wadsrc/static/shaders/glsl/material_pbr.fp
++++ b/wadsrc/static/shaders/glsl/material_pbr.fp
+@@ -86,7 +86,7 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 	ambientLight = pow(ambientLight, vec3(2.2));
+ 
+ 	float metallic = material.Metallic;
+-	float roughness = material.Roughness;
++	float roughness = clamp(material.Roughness * uPBRTune.w, 0.05, 1.0);
+ 	float ao = material.AO;
+ 
+ 	vec3 N = material.Normal;
+@@ -124,7 +124,7 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 				{
+ 					attenuation *= shadowAttenuation(lightpos, lightcolor.a);
+ 
+-					vec3 radiance = lightcolor.rgb * attenuation;
++					vec3 radiance = lightcolor.rgb * attenuation * uPBRTune.x;
+ 
+ 					// cook-torrance brdf
+ 					float NDF = DistributionGGX(N, H, roughness);
+@@ -138,7 +138,7 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 					float denominator = 4.0 * clamp(dot(N, V), 0.0, 1.0) * clamp(dot(N, L), 0.0, 1.0);
+ 					vec3 specular = nominator / max(denominator, 0.001);
+ 
+-					Lo += (kD * albedo / PI + specular) * radiance;
++					Lo += (kD * albedo / PI + specular * uPBRTune.z) * radiance;
+ 				}
+ 			}
+ 			//
+@@ -200,7 +200,20 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 			/ max(4.0 * fillNdotV * fillNdotL, 0.001);
+ 		vec3 fillKD = (vec3(1.0) - fillF) * (1.0 - metallic);
+ 		// the square root lifts dark sectors, where the linear light is next to nothing
+-		Lo += (fillKD * albedo / PI + fillSpecular) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
++		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
++	}
++
++	// a made up surrounding to reflect: brighter above, with a few upright bright strips so that the
++	// reflection moves as the viewer does. It is not the real room.
++	if (uPBRTune.y > 0.0)
++	{
++		vec3 R = reflect(-V, N);
++		float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
++		float strips = pow(max(sin(atan(R.z, R.x + 0.0001) * 4.0), 0.0), 8.0) * smoothstep(-0.2, 0.5, R.y);
++		float env = mix(0.03, 0.8, up * up) + 1.5 * strips * (1.0 - roughness);
++		float gloss = 1.0 - roughness;
++		vec3 envF = fresnelSchlickRoughness(clamp(dot(N, V), 0.0, 1.0), F0, roughness);
++		Lo += envF * (env * (0.2 + 0.8 * gloss * gloss) * ao * uPBRTune.y * 2.0) * sqrt(ambientLight);
+ 	}
+ 
+ 	// Pretend we sampled the sector light level from an irradiance map
+diff --git a/wadsrc/static/shaders_gles/glsl/material_pbr.fp b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
+index 75ef9a8..555ffc2 100644
+--- a/wadsrc/static/shaders_gles/glsl/material_pbr.fp
++++ b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
+@@ -117,7 +117,7 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 	ambientLight = pow(ambientLight, vec3(2.2));
+ 
+ 	float metallic = material.Metallic;
+-	float roughness = material.Roughness;
++	float roughness = clamp(material.Roughness * uPBRTune.w, 0.05, 1.0);
+ 	float ao = material.AO;
+ 
+ 	vec3 N = material.Normal;
+@@ -159,7 +159,20 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+ 			/ max(4.0 * fillNdotV * fillNdotL, 0.001);
+ 		vec3 fillKD = (vec3(1.0) - fillF) * (1.0 - metallic);
+ 		// the square root lifts dark sectors, where the linear light is next to nothing
+-		Lo += (fillKD * albedo / PI + fillSpecular) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
++		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
++	}
++
++	// a made up surrounding to reflect: brighter above, with a few upright bright strips so that the
++	// reflection moves as the viewer does. It is not the real room.
++	if (uPBRTune.y > 0.0)
++	{
++		vec3 R = reflect(-V, N);
++		float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
++		float strips = pow(max(sin(atan(R.z, R.x + 0.0001) * 4.0), 0.0), 8.0) * smoothstep(-0.2, 0.5, R.y);
++		float env = mix(0.03, 0.8, up * up) + 1.5 * strips * (1.0 - roughness);
++		float gloss = 1.0 - roughness;
++		vec3 envF = fresnelSchlickRoughness(clamp(dot(N, V), 0.0, 1.0), F0, roughness);
++		Lo += envF * (env * (0.2 + 0.8 * gloss * gloss) * ao * uPBRTune.y * 2.0) * sqrt(ambientLight);
+ 	}
+ 
+ 	// Pretend we sampled the sector light level from an irradiance map
+diff --git a/wadsrc/static/zscript/engine/base.zs b/wadsrc/static/zscript/engine/base.zs
+index 06e026c..7347444 100644
+--- a/wadsrc/static/zscript/engine/base.zs
++++ b/wadsrc/static/zscript/engine/base.zs
+@@ -293,6 +293,7 @@ struct MusPlayingInfo native
+ 
+ struct TexMan
+ {
++	native static int GetGlowColor(TextureID tex);
+ 	enum EUseTypes
+ 	{
+ 		Type_Any,

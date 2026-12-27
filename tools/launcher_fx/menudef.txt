@@ -40,4 +40,23 @@ OptionMenu "LauncherEffectsMenu"
 	StaticText " "
 	StaticText "PBR materials", 1
 	Slider "PBR fill light (needs PBR textures)", "gles_pbr_fill", 0.0, 3.0, 0.1, 1
+	Slider "Strength of lights on PBR", "r_pbr_light", 0.0, 8.0, 0.25, 2
+	Slider "Fake reflection", "r_pbr_reflect", 0.0, 3.0, 0.1, 1
+	Slider "Highlight", "r_pbr_shine", 0.0, 5.0, 0.25, 2
+	Slider "Roughness (low = glossy)", "r_pbr_rough", 0.1, 2.0, 0.05, 2
+	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
+	StaticText " "
+	StaticText "Floor reflections", 1
+	Option "Reflective floors", "lfx_refl", "OnOff"
+	Slider "Strength", "lfx_refl_strength", 0.05, 1.0, 0.05, 2
+	Slider "Range", "lfx_refl_range", 128.0, 2048.0, 64.0, 0
+	StaticText " "
+	StaticText "Item glow", 1
+	Option "Glowing items", "lfx_glow", "OnOff"
+	Slider "Glow strength", "lfx_glow_strength", 0.1, 1.0, 0.05, 2
+	Slider "Halo size", "lfx_glow_size", 0.2, 3.0, 0.1, 1
+	Slider "Light on the floor (0 = none)", "lfx_glow_light", 0.0, 160.0, 8.0, 0
+	Slider "Pulse speed", "lfx_glow_speed", 0.1, 3.0, 0.1, 1
+	Slider "Item grows and shrinks", "lfx_glow_breathe", 0.0, 0.4, 0.02, 2
+	Slider "Range", "lfx_glow_range", 128.0, 2048.0, 64.0, 0
 }

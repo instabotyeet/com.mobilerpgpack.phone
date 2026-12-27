@@ -6,6 +6,13 @@ class LauncherEffectsHandler : StaticEventHandler
 	LauncherCamera cameras[MAXPLAYERS];
 	LauncherAimMarker markers[MAXPLAYERS];
 
+	Array<Inventory> glowing;
+
+	override void WorldLoaded(WorldEvent e)
+	{
+		glowing.Clear();
+	}
+
 	// a switched off effect costs nothing: its pass does not run
 	override void RenderOverlay(RenderEvent e)
 	{
@@ -20,6 +27,53 @@ class LauncherEffectsHandler : StaticEventHandler
 		for (int i = 0; i < MAXPLAYERS; i++)
 		{
 			if (playeringame[i] && players[i].mo) UpdateCamera(i);
+		}
+		if (level.maptime % 8 == 0)
+		{
+			UpdateGlow();
+			UpdateReflections();
+		}
+	}
+
+	// items lying within range get a glow of their own colour
+	private void UpdateGlow()
+	{
+		for (int i = glowing.Size() - 1; i >= 0; i--)
+		{
+			if (!glowing[i]) glowing.Delete(i);
+		}
+		if (!CVar.FindCVar("lfx_glow").GetBool() || !players[consoleplayer].mo) return;
+
+		double range = CVar.FindCVar("lfx_glow_range").GetFloat();
+		let it = ThinkerIterator.Create("Inventory");
+		Inventory item;
+		while (item = Inventory(it.Next()))
+		{
+			if (!LauncherGlow.Wanted(item, range) || glowing.Find(item) != glowing.Size()) continue;
+			let glow = LauncherGlow(Actor.Spawn("LauncherGlow", item.pos));
+			if (!glow) continue;
+			glow.Start(item);
+			glowing.Push(item);
+		}
+	}
+
+	// mirrors for the floors around the player: every height that reflects is drawn once more
+	bool reflecting;
+	private void UpdateReflections()
+	{
+		bool on = CVar.FindCVar("lfx_refl").GetBool();
+		if (!on && !reflecting) return;
+		reflecting = on;
+		PlayerPawn mo = players[consoleplayer].mo;
+		if (!mo) return;
+
+		double strength = CVar.FindCVar("lfx_refl_strength").GetFloat();
+		double range = CVar.FindCVar("lfx_refl_range").GetFloat();
+		for (int i = 0; i < level.Sectors.Size(); i++)
+		{
+			Sector sec = level.Sectors[i];
+			bool near = on && (sec == mo.CurSector || (sec.centerspot - mo.pos.xy).Length() <= range);
+			sec.SetPlaneReflectivity(Sector.floor, near ? strength : 0);
 		}
 	}
 
@@ -141,6 +195,81 @@ class LauncherCamera : Actor
 	{
 	Spawn:
 		TNT1 A -1;
+		Stop;
+	}
+}
+
+// a soft halo and a pulsing light that stay with an item lying in the level
+class LauncherGlow : Actor
+{
+	Inventory item;
+	Vector2 itemScale;
+
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		+DONTSPLASH
+		+FORCEXYBILLBOARD
+		+BRIGHT
+	}
+
+	static bool Wanted(Inventory item, double range)
+	{
+		let mo = players[consoleplayer].mo;
+		return mo && item && !item.Owner && !item.bInvisible && item.CurState.sprite > 1
+			&& item.Distance3D(mo) <= range;
+	}
+
+	void Start(Inventory target)
+	{
+		item = target;
+		itemScale = item.scale;
+		Color shade = TexMan.GetGlowColor(item.CurState.GetSpriteTexture(0));
+		if (!shade.r && !shade.g && !shade.b) shade = color(255, 255, 255);
+		SetShade(shade);
+		A_SetRenderStyle(1.0, STYLE_AddShaded);
+		double size = CVar.FindCVar("lfx_glow_light").GetFloat();
+		if (size >= 1)
+		{
+			A_AttachLight("lfxglow", DynamicLight.PulseLight, shade, int(size * 0.6), int(size),
+				DYNAMICLIGHT.LF_ATTENUATE, (0, 0, 8), 1.0 / max(0.1, CVar.FindCVar("lfx_glow_speed").GetFloat()));
+		}
+	}
+
+	override void Tick()
+	{
+		if (!item || !CVar.FindCVar("lfx_glow").GetBool()
+			|| !Wanted(item, CVar.FindCVar("lfx_glow_range").GetFloat() + 64))
+		{
+			if (item)
+			{
+				item.scale = itemScale;
+				let handler = LauncherEffectsHandler(StaticEventHandler.Find("LauncherEffectsHandler"));
+				if (handler)
+				{
+					int index = handler.glowing.Find(item);
+					if (index != handler.glowing.Size()) handler.glowing.Delete(index);
+				}
+			}
+			Destroy();
+			return;
+		}
+		double wave = sin(level.maptime * 360.0 / 35.0 * CVar.FindCVar("lfx_glow_speed").GetFloat());
+		SetOrigin(item.pos + (0, 0, max(8.0, item.height * 0.5)), true);
+		double halo = CVar.FindCVar("lfx_glow_size").GetFloat() * (1.0 + 0.25 * wave);
+		A_SetScale(halo);
+		alpha = clamp(CVar.FindCVar("lfx_glow_strength").GetFloat() * (0.85 + 0.15 * wave), 0.0, 1.0);
+		double breathe = 1.0 + CVar.FindCVar("lfx_glow_breathe").GetFloat() * wave;
+		item.scale = itemScale * breathe;
+		Super.Tick();
+	}
+
+	States
+	{
+	Spawn:
+		LFXG A -1 Bright;
 		Stop;
 	}
 }
