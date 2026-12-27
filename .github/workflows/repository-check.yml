@@ -1,0 +1,66 @@
+name: Repository Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repository-check:
+    name: Source integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check patch whitespace
+        shell: bash
+        run: |
+          if git rev-parse HEAD^ >/dev/null 2>&1; then
+            git diff --check HEAD^ HEAD
+          else
+            echo "No parent commit; skipping commit diff check."
+          fi
+
+      - name: Inspect Android build entry points
+        shell: bash
+        run: |
+          echo "Checking for Android/Gradle/NDK build entry points..."
+          found=0
+          while IFS= read -r file; do
+            echo "Found: $file"
+            found=1
+          done < <(find . -type f \( \
+            -name gradlew -o \
+            -name settings.gradle -o \
+            -name settings.gradle.kts -o \
+            -name build.gradle -o \
+            -name build.gradle.kts -o \
+            -name CMakeLists.txt -o \
+            -name Android.mk -o \
+            -name Application.mk \
+          \) -not -path './.git/*' | sort)
+
+          if [ "$found" -eq 0 ]; then
+            echo "::warning::No standard Gradle/NDK build entry point was found. APK compilation is not configured by this workflow yet."
+          else
+            echo "Build entry points detected. This workflow currently performs source-integrity checks only."
+          fi
+
+      - name: Verify repository has source files
+        shell: bash
+        run: |
+          count=$(find . -type f -not -path './.git/*' -not -path './.github/*' | wc -l)
+          echo "Tracked working-tree file count: $count"
+          test "$count" -gt 0
