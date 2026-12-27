@@ -31,7 +31,12 @@ jobs:
           exit 1
 
       - name: Engine patches
-        run: git -C app/src/main/jni/UZDoom apply --verbose "$GITHUB_WORKSPACE"/patches/uzdoom/*.patch
+        run: |
+          # Apply in filename order: later patches may depend on earlier changes.
+          for patch in "$GITHUB_WORKSPACE"/patches/uzdoom/*.patch; do
+            echo "Applying $(basename "$patch")"
+            git -C app/src/main/jni/UZDoom apply --verbose "$patch"
+          done
 
       - uses: actions/setup-java@v4
         with:
