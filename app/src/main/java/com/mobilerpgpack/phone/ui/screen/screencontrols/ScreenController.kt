@@ -1,5 +1,10 @@
 package com.mobilerpgpack.phone.ui.screen.screencontrols
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.key
+import androidx.compose.material3.Slider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -252,7 +257,6 @@ abstract class ScreenController : IScreenController {
                             .background(backgroundColor)
                     ) {
                         if (isEditMode) {
-                            val editControlsViewSize = getViewSize(0.3f)
                             EditControls(
                                 selectedButtonId,
                                 selectedButtonAlpha,
@@ -324,11 +328,9 @@ abstract class ScreenController : IScreenController {
                                     }
                                 },
                                 modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .sizeIn(
-                                        minWidth = editControlsViewSize,
-                                        minHeight = editControlsViewSize
-                                    )
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 8.dp)
+                                    .zIndex(1f)
                             )
                         }
 
@@ -571,81 +573,47 @@ abstract class ScreenController : IScreenController {
             var showCustomViewsEditor by remember { mutableStateOf(false) }
             var showViewEditor by remember { mutableStateOf(false) }
 
+            val selected = _activeViewsToDraw.firstOrNull { it.viewState.id == selectedButtonId }?.viewState
+
             Column(
                 modifier = modifier
-                    .background(Color.Gray.copy(alpha = 0.6f), shape)
-                    .padding(2.dp),
+                    .background(Color(0xE6171A1F), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (!selectedButtonId.isNullOrBlank()) {
-                    Text(
-                        text = selectedButtonId,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontSize = 18.sp
-                    )
-                }
+                Text(
+                    text = selectedButtonId?.replace('_', ' ')?.uppercase() ?: "Tap a button, drag to move",
+                    color = Color.White,
+                    fontSize = 13.sp
+                )
 
-                if (!currentAlpha.isNullOrBlank()){
-                    Text(
-                        text = "${stringResource(R.string.alpha_value)} $currentAlpha",
-                        color = Color.White,
-                        fontSize = 16.sp
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onAlphaChange(SCREEN_ITEMS_CHANGE_ALPHA_OFFSET) },
-                        contentPadding = ButtonDefaults.TextButtonContentPadding, colors = buttonColors) {
-                        Text(stringResource(R.string.increase_controls_alpha), color = onPrimaryColor,fontSize = 13.sp)
-                    }
-                    Button(onClick = { onAlphaChange(-SCREEN_ITEMS_CHANGE_ALPHA_OFFSET) },
-                        contentPadding = ButtonDefaults.TextButtonContentPadding,colors = buttonColors) {
-                        Text(stringResource(R.string.decrease_controls_alpha),color = onPrimaryColor,fontSize = 13.sp)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onSizeChange(SCREEN_ITEMS_CHANGE_SIZE_OFFSET) },
-                        contentPadding = ButtonDefaults.TextButtonContentPadding,colors = buttonColors) {
-                        Text(stringResource(R.string.increase_controls_size),color = onPrimaryColor,fontSize = 13.sp)
-                    }
-                    Button(onClick = { onSizeChange(-SCREEN_ITEMS_CHANGE_SIZE_OFFSET) },
-                        contentPadding = ButtonDefaults.TextButtonContentPadding,colors = buttonColors) {
-                        Text(stringResource(R.string.decrease_controls_size),color = onPrimaryColor,fontSize = 13.sp)
+                if (selected != null) {
+                    key(selectedButtonId) {
+                        val size = selected.sizePercent.getComposableValue()
+                        val alpha = selected.alpha.getComposableValue()
+                        EditorSlider("Size", size, MIN_VIEW_SIZE..MAX_EDITOR_SIZE) { onSizeChange(it - selected.sizePercent.value!!) }
+                        EditorSlider("Opacity", alpha, MIN_VIEW_ALPHA..MAX_VIEW_ALPHA) { onAlphaChange(it - selected.alpha.value!!) }
                     }
                 }
 
-                if (selectedButtonId!=null) {
-                    Button(onClick = { showViewEditor = true },
-                        contentPadding = ButtonDefaults.TextButtonContentPadding,
-                        colors = buttonColors) {
-                        Text(stringResource(R.string.view_editor, selectedButtonId),
-                            color = onPrimaryColor,fontSize = 13.sp
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = { showCustomViewsEditor = true }) {
+                        Text("+ ADD", color = Color.White, fontSize = 13.sp)
                     }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { showCustomViewsEditor = true },
-                        contentPadding = ButtonDefaults.TextButtonContentPadding, colors = buttonColors) {
-                        Text(stringResource(R.string.add_controls_items), color = onPrimaryColor,fontSize = 13.sp)
-                    }
-
                     if (selectedButtonId != null) {
-                        Button(onClick = { onViewDeleted(selectedButtonId) },
-                            contentPadding = ButtonDefaults.TextButtonContentPadding,colors = buttonColors) {
-                            Text(stringResource(R.string.delete),  color = onPrimaryColor,fontSize = 13.sp)
+                        TextButton(onClick = { onViewDeleted(selectedButtonId) }) {
+                            Text("REMOVE", color = Color(0xFFFF6B5B), fontSize = 13.sp)
+                        }
+                        TextButton(onClick = { showViewEditor = true }) {
+                            Text("OPTIONS", color = Color.White, fontSize = 13.sp)
                         }
                     }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onReset,contentPadding = ButtonDefaults.TextButtonContentPadding, colors = buttonColors) {
-                        Text(stringResource(R.string.reset_controls_to_default), color = onPrimaryColor, fontSize = 13.sp)
+                    TextButton(onClick = onReset) {
+                        Text("RESET", color = Color.White, fontSize = 13.sp)
                     }
-                    Button(onClick = onBack,contentPadding = ButtonDefaults.TextButtonContentPadding,colors = buttonColors) {
-                        Text(stringResource(R.string.close_controls_configuration), color = onPrimaryColor,fontSize = 13.sp)
+                    TextButton(onClick = onBack) {
+                        Text("DONE", color = Color(0xFF7BE07B), fontSize = 13.sp)
                     }
                 }
             }
@@ -673,6 +641,20 @@ abstract class ScreenController : IScreenController {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun EditorSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>,
+                             onChange: (Float) -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.width(260.dp)) {
+            Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.width(60.dp))
+            Slider(
+                value = value.coerceIn(range.start, range.endInclusive),
+                onValueChange = onChange,
+                valueRange = range,
+                modifier = Modifier.height(30.dp)
+            )
         }
     }
 
@@ -918,6 +900,8 @@ abstract class ScreenController : IScreenController {
         private const val MIN_VIEW_SIZE : Float = 0.025f
 
         private const val MAX_VIEW_SIZE : Float = 1.0f
+
+        private const val MAX_EDITOR_SIZE : Float = 0.4f
 
         private const val MIN_VIEW_ALPHA : Float = 0f
 

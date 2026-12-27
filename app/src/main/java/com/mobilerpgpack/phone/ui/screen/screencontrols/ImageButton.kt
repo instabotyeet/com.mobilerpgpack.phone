@@ -2,6 +2,12 @@ package com.mobilerpgpack.phone.ui.screen.screencontrols
 
 import android.content.Context
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -55,7 +61,11 @@ abstract class ImageButton(
         val viewState = remember { viewState }
         Image(painter = painterResource(id = viewState.buttonResId),
             contentDescription = viewState.id,
+            // a round translucent plate with the icon inside, as in mobile shooters
             modifier = Modifier.interactiveControlModifier(isEditMode, inGame)
+                .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                .padding(size * 0.2f)
         )
     }
 
