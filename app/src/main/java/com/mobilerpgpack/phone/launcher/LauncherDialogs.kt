@@ -239,6 +239,26 @@ private fun PbrDialog(mods: List<String>, onMade: (String) -> Unit, onClose: () 
     var displacement by remember { mutableStateOf(true) }
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var output by remember { mutableStateOf<File?>(null) }
+
+    fun export(uri: android.net.Uri?, gldefsOnly: Boolean) {
+        val file = output ?: return
+        if (uri == null) return
+        scope.launch {
+            status = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)!!.use { PbrGenerator.export(file, gldefsOnly, it) }
+                }
+                "Exported."
+            }.getOrElse { "Export failed: ${it.message}" }
+        }
+    }
+    val pk3Exporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { export(it, false) }
+    val textExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { export(it, true) }
 
     fun start(sources: () -> List<String>) {
         if (working) return
@@ -253,10 +273,11 @@ private fun PbrDialog(mods: List<String>, onMade: (String) -> Unit, onClose: () 
                         PbrGenerator.Options(relief, displacement)
                     ) { done, total, name -> status = "${done + 1} / $total   $name" }
                 }
-                result.file?.let { onMade(it.absolutePath) }
+                result.file?.let { onMade(it.absolutePath); output = it }
                 buildString {
                     if (result.file == null) append("Nothing to make. Images must be PNG or JPG inside a zip or pk3.")
                     else append("Done: ${result.made} textures. ${result.file.name} is now in the mod list.")
+                    if (result.reused > 0) append("\n${result.reused} maps taken from the pack itself.")
                     if (result.skipped > 0) append("\n${result.skipped} already had materials.")
                     if (result.failed > 0) append("\n${result.failed} could not be read.")
                 }
@@ -289,6 +310,12 @@ private fun PbrDialog(mods: List<String>, onMade: (String) -> Unit, onClose: () 
         AccentButton("PICK ZIP / PK3", Modifier.fillMaxWidth()) { if (!working) picker.launch(arrayOf("*/*")) }
         AccentButton("SCAN LOADED MODS", Modifier.fillMaxWidth()) {
             start { mods.filterNot { PbrGenerator.isGenerated(it) } }
+        }
+        output?.let { file ->
+            if (!working) {
+                AccentButton("EXPORT PK3", Modifier.fillMaxWidth()) { pk3Exporter.launch(file.name) }
+                AccentButton("EXPORT GLDEFS.TXT", Modifier.fillMaxWidth()) { textExporter.launch("gldefs.txt") }
+            }
         }
     }
 }

@@ -19,12 +19,29 @@ internal object PbrGenerator {
 
     data class Options(val relief: Float = 1f, val displacement: Boolean = true)
 
-    data class Result(val file: File?, val made: Int, val skipped: Int, val failed: Int)
+    /** [reused]: maps taken from the pack itself instead of being made. */
+    data class Result(val file: File?, val made: Int, val skipped: Int, val failed: Int, val reused: Int = 0)
 
     private const val SUFFIX = "_pbr.pk3"
     private const val MAX_SIDE = 512
     private val images = setOf("png", "jpg", "jpeg")
-    private val otherFolders = setOf("materials", "sprites", "graphics", "brightmaps", "models", "skins", "hires", "shaders")
+    // not textures ("hires" is: HD packs keep their replacements there)
+    private val otherFolders = setOf("materials", "sprites", "graphics", "brightmaps", "models", "skins", "shaders")
+
+    // maps a pack already has, told by the end of the file name or by the folder
+    private val mapNames = mapOf(
+        "n" to "n", "nm" to "n", "nrm" to "n", "norm" to "n", "normal" to "n", "normals" to "n", "normalmap" to "n", "normalmaps" to "n",
+        "m" to "m", "metal" to "m", "metallic" to "m", "metalness" to "m",
+        "r" to "r", "rough" to "r", "roughness" to "r",
+        "ao" to "a", "occlusion" to "a",
+        "h" to "d", "height" to "d", "heightmap" to "d", "heightmaps" to "d", "disp" to "d", "displacement" to "d",
+        "b" to "b", "bright" to "b", "brightmap" to "b", "brightmaps" to "b", "glow" to "b", "emissive" to "b",
+        // specular maps are recognised so that they are not taken for textures; PBR has no use for them
+        "s" to "s", "spec" to "s", "specular" to "s"
+    )
+    private val suffix = Regex("""^(.+?)[_-]([A-Za-z]+)$""")
+
+    private class Image(val zip: File, val entry: String)
     private val definition = Regex("""(?im)^\s*material\s+(?:(?:texture|flat|sprite)\s+)?"?([^"\s{]+)"?""")
 
     private class Kind(val metallic: Float, val roughness: Float, val pattern: Regex)
@@ -43,6 +60,12 @@ internal object PbrGenerator {
 
     fun isGenerated(path: String) = path.endsWith(SUFFIX, ignoreCase = true)
 
+    /** Copies the made pk3, or only its gldefs.txt, to where the user chose. */
+    fun export(file: File, gldefsOnly: Boolean, out: java.io.OutputStream) {
+        if (!gldefsOnly) file.inputStream().use { it.copyTo(out) }
+        else ZipFile(file).use { zip -> zip.getInputStream(zip.getEntry("gldefs.txt")).use { it.copyTo(out) } }
+    }
+
     /** [existing]: files whose GLDEFS already define materials; those textures are left alone. */
     fun generate(
         sources: List<File>,
@@ -55,23 +78,41 @@ internal object PbrGenerator {
 
         var skipped = 0
         val found = LinkedHashMap<String, Source>()
+        val existingMaps = HashMap<String, MutableMap<String, Image>>()
+        val entries = ArrayList<Pair<File, String>>()
         sources.filterNot { isGenerated(it.name) }.forEach { file ->
             runCatching {
                 ZipFile(file).use { zip ->
-                    zip.entries().iterator().asSequence().filterNot { it.isDirectory }.forEach entry@{ entry ->
-                        val path = entry.name.replace('\\', '/')
-                        if (path.substringAfterLast('.', "").lowercase() !in images) return@entry
-                        val folders = path.lowercase().split('/').dropLast(1)
-                        if (folders.any { it in otherFolders }) return@entry
-                        // a mod keeps other graphics at its root: there only the texture folders count
-                        val base = path.substringAfterLast('/').substringBeforeLast('.')
-                        // long names are only reachable with their whole path
-                        val name = if (base.length <= 8 || folders.isEmpty()) base.uppercase() else path
-                        if (name.uppercase() in defined) skipped++
-                        else found[name.uppercase()] = Source(file, entry.name, name, "flats" in folders)
-                    }
+                    zip.entries().iterator().asSequence()
+                        .filter { !it.isDirectory && it.name.substringAfterLast('.', "").lowercase() in images }
+                        .forEach { entries += file to it.name }
                 }
             }
+        }
+        fun baseOf(entry: String) = entry.replace('\\', '/').substringAfterLast('/').substringBeforeLast('.')
+        val bases = entries.mapTo(HashSet()) { baseOf(it.second).uppercase() }
+
+        entries.forEach entry@{ (file, entry) ->
+            val path = entry.replace('\\', '/')
+            val folders = path.lowercase().split('/').dropLast(1)
+            val base = baseOf(path)
+
+            // a map in a folder of its kind, or named after a texture of the pack: BRICK_n goes with BRICK
+            val folderKind = folders.asReversed().firstNotNullOfOrNull { if (it.length > 2) mapNames[it] else null }
+            val match = suffix.find(base)
+            val suffixKind = match?.let { mapNames[it.groupValues[2].lowercase()] }
+                ?.takeIf { match.groupValues[2].length > 5 || match.groupValues[1].uppercase() in bases }
+            if (folderKind != null || suffixKind != null) {
+                val owner = if (suffixKind != null) match!!.groupValues[1] else base
+                existingMaps.getOrPut(owner.uppercase()) { HashMap() }[suffixKind ?: folderKind!!] = Image(file, entry)
+                return@entry
+            }
+
+            if (folders.any { it in otherFolders }) return@entry
+            // HD replacements go by the name of what they replace; long names need their whole path
+            val name = if (base.length <= 8 || folders.isEmpty() || "hires" in folders) base.uppercase() else path
+            if (name.uppercase() in defined) skipped++
+            else found[name.uppercase()] = Source(file, entry, name, "flats" in folders)
         }
         if (found.isEmpty()) return Result(null, 0, skipped, 0)
 
@@ -81,6 +122,7 @@ internal object PbrGenerator {
         val gldefs = StringBuilder()
         var made = 0
         var failed = 0
+        var reused = 0
 
         ZipOutputStream(temp.outputStream().buffered()).use { out ->
             fun put(name: String, bytes: ByteArray) {
@@ -90,20 +132,35 @@ internal object PbrGenerator {
             }
             put("shaders/lfx_parallax.fp", SHADER.toByteArray())
 
-            found.values.groupBy { it.zip }.forEach { (file, list) ->
-                ZipFile(file).use { zip ->
-                    list.forEach { source ->
-                        progress(made + failed, found.size, source.name)
-                        val ok = runCatching {
-                            val bytes = zip.getInputStream(zip.getEntry(source.entry)).use { it.readBytes() }
-                            val maps = makeMaps(bytes, source.name, options) ?: error("not an image")
-                            val id = "m" + (made + failed)
-                            maps.forEach { (map, png) -> put("materials/lfxgen/${id}_$map.png", png) }
-                            gldefs.append(block(source, id, maps.keys, options))
-                        }.isSuccess
-                        if (ok) made++ else failed++
-                    }
+            val open = HashMap<File, ZipFile>()
+            fun read(file: File, entry: String): ByteArray {
+                val zip = open.getOrPut(file) { ZipFile(file) }
+                return zip.getInputStream(zip.getEntry(entry)).use { it.readBytes() }
+            }
+            try {
+                found.values.forEach { source ->
+                    progress(made + failed, found.size, source.name)
+                    var taken = 0
+                    val ok = runCatching {
+                        val maps = makeMaps(read(source.zip, source.entry), source.name, options) ?: error("not an image")
+                        val own = existingMaps[baseOf(source.entry).uppercase()].orEmpty()
+                            .filterKeys { it != "s" && (it != "d" || options.displacement) }
+                        val id = "m" + (made + failed)
+                        val files = LinkedHashMap<String, String>()
+                        (maps.keys + own.keys).forEach { map ->
+                            val image = own[map]
+                            val bytes = if (image != null) read(image.zip, image.entry) else maps.getValue(map)
+                            val ext = image?.entry?.substringAfterLast('.')?.lowercase() ?: "png"
+                            files[map] = "materials/lfxgen/${id}_$map.$ext"
+                            put(files.getValue(map), bytes)
+                        }
+                        gldefs.append(block(source, files, options))
+                        taken = own.size
+                    }.isSuccess
+                    if (ok) { made++; reused += taken } else failed++
                 }
+            } finally {
+                open.values.forEach { runCatching { it.close() } }
             }
             put("gldefs.txt", gldefs.toString().toByteArray())
         }
@@ -113,7 +170,7 @@ internal object PbrGenerator {
         }
         target.delete()
         check(temp.renameTo(target)) { "Cannot write ${target.name}" }
-        return Result(target, made, skipped, failed)
+        return Result(target, made, skipped, failed, reused)
     }
 
     private fun collectDefined(file: File, into: MutableSet<String>) {
@@ -133,19 +190,18 @@ internal object PbrGenerator {
         }
     }
 
-    private fun block(source: Source, id: String, maps: Set<String>, options: Options): String {
-        val path = "materials/lfxgen/$id"
+    private fun block(source: Source, maps: Map<String, String>, options: Options): String {
         return buildString {
             append("material ${if (source.flat) "flat" else "texture"} \"${source.name}\"\n{\n")
             if (options.displacement) {
                 append("\tshader \"shaders/lfx_parallax.fp\"\n")
-                append("\ttexture displacement \"${path}_d.png\"\n")
+                append("\ttexture displacement \"${maps["d"]}\"\n")
             }
-            append("\tnormal \"${path}_n.png\"\n")
-            append("\tmetallic \"${path}_m.png\"\n")
-            append("\troughness \"${path}_r.png\"\n")
-            append("\tao \"${path}_a.png\"\n")
-            if ("b" in maps) append("\tbrightmap \"${path}_b.png\"\n")
+            append("\tnormal \"${maps["n"]}\"\n")
+            append("\tmetallic \"${maps["m"]}\"\n")
+            append("\troughness \"${maps["r"]}\"\n")
+            append("\tao \"${maps["a"]}\"\n")
+            maps["b"]?.let { append("\tbrightmap \"$it\"\n") }
             append("\tglossiness 100\n\tspecularlevel 25\n}\n\n")
         }
     }
