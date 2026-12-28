@@ -1,13 +1,13 @@
 diff --git a/wadsrc/static/shaders/glsl/material_pbr.fp b/wadsrc/static/shaders/glsl/material_pbr.fp
 --- a/wadsrc/static/shaders/glsl/material_pbr.fp
 +++ b/wadsrc/static/shaders/glsl/material_pbr.fp
-@@ -138,7 +138,7 @@
+@@ -138,1 +138,1 @@
 -					Lo += (kD * albedo / PI + specular * uPBRTune.z) * radiance;
 +					Lo += (kD * albedo / PI + specular * uPBRTune.y * uPBRTune.z) * radiance;
-@@ -203,7 +203,7 @@
+@@ -203,1 +203,1 @@
 -		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
 +		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.y * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
-@@ -211,18 +211,6 @@
+@@ -211,14 +211,0 @@
 -	// a made up surrounding to reflect: brighter above, with a few upright bright strips so that the
 -	// reflection moves as the viewer does. It is not the real room.
 -	if (uPBRTune.y > 0.0)
@@ -25,10 +25,10 @@ diff --git a/wadsrc/static/shaders/glsl/material_pbr.fp b/wadsrc/static/shaders/
 diff --git a/wadsrc/static/shaders_gles/glsl/material_pbr.fp b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
 --- a/wadsrc/static/shaders_gles/glsl/material_pbr.fp
 +++ b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
-@@ -160,7 +160,7 @@
+@@ -160,1 +160,1 @@
 -		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
 +		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.y * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
-@@ -168,18 +168,6 @@
+@@ -168,14 +168,0 @@
 -	// a made up surrounding to reflect: brighter above, with a few upright bright strips so that the
 -	// reflection moves as the viewer does. It is not the real room.
 -	if (uPBRTune.y > 0.0)
