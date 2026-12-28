@@ -1,0 +1,559 @@
+// Health bars over monsters and the killfeed of the Android launcher.
+
+class LauncherBar
+{
+	Actor who;
+	int full, last;
+	double ghost, shown;	// health the white trail and the bar stand at
+	int hitTime;
+	bool seen;
+}
+
+class LauncherKill
+{
+	String killer, victim, weapon;
+	TextureID killerFrames[8], victimFrames[8];
+	int killerCount, victimCount;
+	bool byPlayer;
+	int born, streak;
+}
+
+class LauncherHudHandler : StaticEventHandler
+{
+	Array<LauncherBar> bars;
+	Array<LauncherKill> kills;
+	int lastKillTime, streak;
+
+	override void WorldLoaded(WorldEvent e)
+	{
+		bars.Clear();
+		kills.Clear();
+		lastKillTime = 0;
+		streak = 0;
+	}
+
+	private static clearscope double F(String name)
+	{
+		let c = CVar.FindCVar(name);
+		return c ? c.GetFloat() : 0;
+	}
+
+	private static clearscope int I(String name)
+	{
+		let c = CVar.FindCVar(name);
+		return c ? c.GetInt() : 0;
+	}
+
+	// ---------------- play side ----------------
+
+	private int Find(Actor who)
+	{
+		for (int i = 0; i < bars.Size(); i++) if (bars[i].who == who) return i;
+		return -1;
+	}
+
+	private LauncherBar Track(Actor who)
+	{
+		int i = Find(who);
+		if (i >= 0) return bars[i];
+		let bar = new("LauncherBar");
+		bar.who = who;
+		bar.full = max(1, max(who.SpawnHealth(), who.health));
+		bar.last = who.health;
+		bar.ghost = bar.shown = who.health;
+		bar.hitTime = -100000;
+		bars.Push(bar);
+		return bar;
+	}
+
+	override void WorldThingDamaged(WorldEvent e)
+	{
+		if (!I("lfx_hp") || !e.Thing || !e.Thing.bIsMonster) return;
+		let bar = Track(e.Thing);
+		bar.hitTime = level.maptime;
+		// the health from before this hit, for a monster not watched until now
+		int before = e.Thing.health + e.Damage;
+		if (bar.ghost < before) bar.ghost = bar.shown = before;
+		bar.full = max(bar.full, before);
+	}
+
+	override void WorldTick()
+	{
+		PlayerPawn mo = players[consoleplayer].mo;
+		if (!mo) return;
+		if (!I("lfx_hp"))
+		{
+			bars.Clear();
+			return;
+		}
+
+		double range = F("lfx_hp_range");
+		bool refresh = level.maptime % 4 == 0;
+		if (refresh)
+		{
+			let it = ThinkerIterator.Create("Actor");
+			Actor other;
+			while (other = Actor(it.Next()))
+			{
+				if (!other.bIsMonster || other.bFriendly || other.health <= 0 || other.Distance3D(mo) > range) continue;
+				Track(other);
+			}
+		}
+
+		int anim = I("lfx_hp_anim");
+		for (int i = bars.Size() - 1; i >= 0; i--)
+		{
+			let bar = bars[i];
+			Actor a = bar.who;
+			// a dead one stays until its bar has run empty
+			if (!a || (a.health <= 0 && (bar.ghost <= 0.5 || level.maptime - bar.hitTime > 35))
+				|| (refresh && a.Distance3D(mo) > range))
+			{
+				bars.Delete(i);
+				continue;
+			}
+			double now = max(0, a.health);
+			if (a.health != bar.last)
+			{
+				if (a.health < bar.last) bar.hitTime = level.maptime;
+				bar.last = a.health;
+				bar.full = max(bar.full, a.health);
+			}
+			bar.shown = anim == 1 ? now : bar.shown + (now - bar.shown) * 0.45;
+			if (bar.ghost < bar.shown) bar.ghost = bar.shown;
+			else if (level.maptime - bar.hitTime > 12) bar.ghost = max(bar.shown, bar.ghost - bar.full * 0.025);
+			if (refresh) bar.seen = mo.CheckSight(a, SF_IGNOREVISIBILITY);
+		}
+	}
+
+	// the walking pictures of an actor, facing the viewer
+	private int Walk(Actor who, LauncherKill kill, bool killer)
+	{
+		if (!who) return 0;
+		int count = 0;
+		State s = who.FindState("See");
+		if (!s) s = who.SpawnState;
+		State first = s;
+		int last = -1;
+		for (int i = 0; s && i < 32 && count < 8; i++)
+		{
+			TextureID tex = s.GetSpriteTexture(0);
+			if (tex.IsValid() && int(tex) != last)
+			{
+				last = int(tex);
+				if (killer) kill.killerFrames[count] = tex;
+				else kill.victimFrames[count] = tex;
+				count++;
+			}
+			s = s.NextState;
+			if (s == first) break;
+		}
+		return count;
+	}
+
+	override void WorldThingDied(WorldEvent e)
+	{
+		Actor dead = e.Thing;
+		if (!I("lfx_kf") || !dead) return;
+		PlayerInfo me = players[consoleplayer];
+		bool isPlayer = dead.player != null;
+		if (!isPlayer && (!dead.bIsMonster || dead.bFriendly)) return;
+
+		Actor source = e.DamageSource ? e.DamageSource : dead.target;
+		bool mine = source && source.player && source != dead;
+		if (I("lfx_kf_mine") && !mine && !isPlayer) return;
+
+		let kill = new("LauncherKill");
+		kill.born = level.maptime;
+		kill.byPlayer = mine;
+		if (isPlayer)
+		{
+			kill.victim = dead.player.GetUserName();
+		}
+		else
+		{
+			kill.victim = dead.GetTag();
+		}
+		kill.victimCount = Walk(dead, kill, false);
+
+		if (source && source != dead)
+		{
+			kill.killer = source.player ? source.player.GetUserName() : source.GetTag();
+			kill.killerCount = Walk(source, kill, true);
+			if (source.player && source.player.ReadyWeapon) kill.weapon = source.player.ReadyWeapon.GetTag();
+		}
+
+		if (mine && source.player == me)
+		{
+			streak = level.maptime - lastKillTime <= 35 * 4 && lastKillTime > 0 ? streak + 1 : 1;
+			lastKillTime = level.maptime;
+			kill.streak = streak;
+		}
+
+		kills.Insert(0, kill);
+		while (kills.Size() > 8) kills.Delete(kills.Size() - 1);
+	}
+
+	// ---------------- ui side ----------------
+
+	private static ui Color Rainbow(double turn)
+	{
+		double h = (turn - floor(turn)) * 6.0;
+		double x = 1.0 - abs(h % 2.0 - 1.0);
+		double r = 0, g = 0, b = 0;
+		if (h < 1) { r = 1; g = x; }
+		else if (h < 2) { r = x; g = 1; }
+		else if (h < 3) { g = 1; b = x; }
+		else if (h < 4) { g = x; b = 1; }
+		else if (h < 5) { r = x; b = 1; }
+		else { r = 1; b = x; }
+		return Color(255, int(80 + 175 * r), int(80 + 175 * g), int(80 + 175 * b));
+	}
+
+	private static ui Color Picked(String name)
+	{
+		int v = I(name);
+		return Color(255, (v >> 16) & 255, (v >> 8) & 255, v & 255);
+	}
+
+	private static ui TextureID Glyph(int code)
+	{
+		return TexMan.CheckForTexture(String.Format("graphics/lfx/font/%d.png", code), TexMan.Type_Any);
+	}
+
+	private static ui double TextWidth(String text, double height)
+	{
+		double width = 0;
+		uint length = text.CodePointCount();
+		int at = 0;
+		for (uint n = 0; n < length; n++)
+		{
+			int code, next;
+			[code, next] = text.GetNextCodePoint(at);
+			at = next;
+			TextureID tex = Glyph(code);
+			if (tex.IsValid())
+			{
+				Vector2 glyph = TexMan.GetScaledSize(tex);
+				width += (glyph.x - 7) * height / 64.0;
+			}
+			else width += height * 0.28;
+		}
+		return width;
+	}
+
+	// hue < 0 uses the colour given, otherwise every letter takes its own colour of the rainbow
+	private static ui void Text(String text, double x, double y, double height, Color shade, double alpha, double hue = -1)
+	{
+		uint length = text.CodePointCount();
+		int at = 0;
+		for (uint n = 0; n < length; n++)
+		{
+			int code, next;
+			[code, next] = text.GetNextCodePoint(at);
+			at = next;
+			TextureID tex = Glyph(code);
+			if (!tex.IsValid())
+			{
+				x += height * 0.28;
+				continue;
+			}
+			Vector2 glyph = TexMan.GetScaledSize(tex);
+			double wide = glyph.x * height / 64.0;
+			Screen.DrawTexture(tex, false, x, y, DTA_DestWidthF, wide, DTA_DestHeightF, height, DTA_TopLeft, true,
+				DTA_Color, hue < 0 ? shade : Rainbow(hue + n * 0.07), DTA_Alpha, alpha);
+			x += wide - 7 * height / 64.0;
+		}
+	}
+
+	private static ui void Box(double x, double y, double w, double h, Color shade, double alpha)
+	{
+		if (w >= 0.5 && h >= 0.5 && alpha > 0) Screen.Dim(shade, clamp(alpha, 0.0, 1.0), int(x + 0.5), int(y + 0.5), int(w + 0.5), max(1, int(h + 0.5)));
+	}
+
+	override void RenderOverlay(RenderEvent e)
+	{
+		if (automapactive) return;
+		if (I("lfx_hp")) DrawBars(e);
+		if (I("lfx_kf")) DrawFeed(e.FracTic);
+	}
+
+	private ui void DrawBars(RenderEvent e)
+	{
+		PlayerInfo p = players[consoleplayer];
+		if (!p.mo || bars.Size() == 0) return;
+
+		int vx, vy, vw, vh;
+		[vx, vy, vw, vh] = Screen.GetViewWindow();
+		double aspect = double(Screen.GetWidth()) / max(1, Screen.GetHeight());
+		double half = tan(clamp(p.FOV, 10.0, 170.0) * 0.5);
+		double tany = aspect >= 4.0 / 3.0 ? half * 0.75 : half / aspect;
+		double tanx = tany * aspect;
+		double stretch = level.pixelstretch > 0 ? level.pixelstretch : 1.2;
+		double flat = cos(e.ViewPitch), down = sin(e.ViewPitch) * stretch;
+		double length = sqrt(flat * flat + down * down);
+		double c = flat / length, d = down / length;
+		double yc = cos(e.ViewAngle), ys = sin(e.ViewAngle);
+		Vector3 forward = (yc * c, ys * c, -d);
+		Vector3 right = (ys, -yc, 0);
+		Vector3 up = (yc * d, ys * d, c);
+
+		bool outside = p.camera != p.mo;
+		double aimx = vx + vw * 0.5, aimy = vy + vh * 0.5;
+		if (outside)
+		{
+			aimx += F("lfx_aim_x") * vw * 0.5;
+			aimy -= F("lfx_aim_y") * vh * 0.5;
+		}
+
+		int style = I("lfx_hp_type");
+		int mode = I("lfx_hp_colormode");
+		int show = I("lfx_hp_show");
+		int anim = I("lfx_hp_anim");
+		double base = Screen.GetHeight() / 1080.0;
+		double opacity = F("lfx_hp_alpha");
+		double seconds = (level.maptime + e.FracTic) / 35.0;
+		double hue = seconds * F("lfx_hp_rgbspeed");
+
+		for (int i = 0; i < bars.Size(); i++)
+		{
+			let bar = bars[i];
+			Actor a = bar.who;
+			if (!a || !bar.seen) continue;
+			int since = level.maptime - bar.hitTime;
+			if (show == 1 && since > 35 * 4) continue;
+
+			Vector3 at = a.prev + (a.pos - a.prev) * e.FracTic;
+			if ((at - a.pos).Length() > 128) at = a.pos;
+
+			// the size of its standing picture, so the bar does not jump as it walks
+			double tall = a.height, wide = a.radius * 2;
+			if (a.SpawnState)
+			{
+				TextureID tex = a.SpawnState.GetSpriteTexture(0);
+				if (tex.IsValid())
+				{
+					Vector2 size = TexMan.GetScaledSize(tex);
+					Vector2 off = TexMan.GetScaledOffset(tex);
+					tall = max(tall, off.y * a.scale.y);
+					wide = size.x * a.scale.x;
+				}
+			}
+
+			Vector3 to = level.Vec3Diff(e.ViewPos, at + (0, 0, tall + F("lfx_hp_height")));
+			to.z *= stretch;
+			double depth = to dot forward;
+			if (depth < 8) continue;
+			double sx = vx + vw * 0.5 * (1.0 + (to dot right) / depth / tanx);
+			double sy = vy + vh * 0.5 * (1.0 - (to dot up) / depth / tany);
+			double unit = vw * 0.5 / (depth * tanx);
+			double w = clamp(wide * unit, 34 * base, 420 * base) * F("lfx_hp_width");
+			if (sx < vx - w || sx > vx + vw + w || sy < vy - vh * 0.5 || sy > vy + vh) continue;
+			// a monster right in front has its head above the screen: keep the bar in view
+			sy = max(sy, vy + 90 * base);
+			if (show == 2 && (abs(aimx - sx) > w * 0.6 + 20 * base || aimy < sy - 30 * base || aimy > sy + tall * unit * stretch + 20 * base)) continue;
+
+			double h = clamp(w * 0.11, 6 * base, 22 * base) * F("lfx_hp_thick");
+			if (style == 2) h = max(3 * base, h * 0.4);
+			if (anim == 2 && since < 8) sx += sin(since * 130 + e.FracTic * 130) * h * (8 - since) / 8.0;
+
+			double share = clamp(bar.shown / bar.full, 0.0, 1.0);
+			double trail = clamp(bar.ghost / bar.full, 0.0, 1.0);
+			double alpha = opacity * (a.health > 0 ? 1.0 : clamp(1.0 - since / 35.0, 0.0, 1.0));
+
+			Color shade = Picked("lfx_hp_color");
+			if (mode == 0) shade = Color(255, int(255 * clamp(2.0 - share * 2.0, 0.0, 1.0)), int(255 * clamp(share * 2.0, 0.0, 1.0)), 40);
+			else if (mode == 2) shade = Rainbow(hue + i * 0.11);
+			if (since < 3 && anim != 1) shade = Color(255, 255, 255, 255);
+
+			double textHeight = clamp(w * 0.22, 24 * base, 44 * base) * F("lfx_hp_textsize");
+			double numberY = sy - h - textHeight * 0.92;
+
+			if (style == 3)
+			{
+				// numbers only
+				String health = String.Format("%d", max(0, a.health));
+				Text(health, sx - TextWidth(health, textHeight) * 0.5, sy - textHeight, textHeight, shade, alpha, mode == 2 ? hue : -1);
+				numberY = sy - textHeight * 1.9;
+			}
+			else
+			{
+				double left = sx - w * 0.5, ytop = sy - h;
+				double edge = max(1.0, 2 * base);
+				Box(left - edge, ytop - edge, w + edge * 2, h + edge * 2, Color(255, 0, 0, 0), alpha * 0.85);
+				Box(left, ytop, w, h, Color(255, 40, 40, 40), alpha * F("lfx_hp_back"));
+				if (anim == 0 || anim == 2) Box(left, ytop, w * trail, h, Color(255, 255, 255, 255), alpha * 0.75);
+				if (mode == 2)
+				{
+					// the rainbow runs along the bar
+					for (int k = 0; k < 16; k++)
+					{
+						double from = k / 16.0;
+						if (from >= share) break;
+						Box(left + w * from, ytop, w * min(1.0 / 16.0, share - from) + 1, h, Rainbow(hue + from), alpha);
+					}
+				}
+				else Box(left, ytop, w * share, h, shade, alpha);
+				Box(left, ytop, w * share, h * 0.4, Color(255, 255, 255, 255), alpha * 0.28);
+				if (style == 1)
+				{
+					int parts = clamp(I("lfx_hp_segments"), 2, 30);
+					for (int k = 1; k < parts; k++) Box(left + w * k / parts - edge * 0.5, ytop, edge, h, Color(255, 0, 0, 0), alpha);
+				}
+				if (I("lfx_hp_number"))
+				{
+					String health = String.Format("%d", max(0, a.health));
+					Text(health, sx - TextWidth(health, textHeight) * 0.5, numberY, textHeight, Color(255, 255, 255, 255), alpha);
+					numberY -= textHeight * 0.85;
+				}
+			}
+			if (I("lfx_hp_name"))
+			{
+				String tag = a.GetTag();
+				Text(tag, sx - TextWidth(tag, textHeight) * 0.5, numberY, textHeight, Color(255, 255, 255, 255), alpha);
+			}
+		}
+	}
+
+	private ui void Picture(LauncherKill kill, bool killer, double cx, double bottom, double room, double alpha, double step)
+	{
+		int count = killer ? kill.killerCount : kill.victimCount;
+		if (count == 0) return;
+		int frame = int(step) % count;
+		TextureID tex = killer ? kill.killerFrames[frame] : kill.victimFrames[frame];
+		// one scale for all the frames, from the first
+		TextureID start = killer ? kill.killerFrames[0] : kill.victimFrames[0];
+		Vector2 first = TexMan.GetScaledSize(start);
+		if (first.x <= 0 || first.y <= 0) return;
+		double scale = room / max(first.x, first.y);
+		Vector2 size = TexMan.GetScaledSize(tex);
+		size *= scale;
+		Screen.DrawTexture(tex, false, cx - size.x * 0.5, bottom - size.y, DTA_DestWidthF, size.x, DTA_DestHeightF, size.y,
+			DTA_TopLeft, true, DTA_Alpha, alpha);
+	}
+
+	private ui void DrawFeed(double frac)
+	{
+		if (kills.Size() == 0) return;
+		double base = Screen.GetHeight() / 1080.0 * F("lfx_kf_size");
+		double life = F("lfx_kf_time") * 35.0;
+		double enter = max(1.0, F("lfx_kf_in") * 35.0), leave = max(1.0, F("lfx_kf_out") * 35.0);
+		int corner = I("lfx_kf_pos");
+		bool onRight = corner == 0 || corner == 2;
+		bool fromBottom = corner >= 2;
+		int styleIn = I("lfx_kf_stylein"), styleOut = I("lfx_kf_styleout");
+		int rows = clamp(I("lfx_kf_rows"), 1, 8);
+		bool sprites = I("lfx_kf_sprites") != 0, icon = I("lfx_kf_skull") != 0, gun = I("lfx_kf_weapon") != 0;
+		double margin = F("lfx_kf_margin") * Screen.GetHeight() / 1080.0;
+		double offset = F("lfx_kf_offy") * Screen.GetHeight() / 1080.0;
+
+		double rowHeight = (sprites ? 66 : 46) * base;
+		double textHeight = 34 * base * F("lfx_kf_textsize");
+		double seconds = (level.maptime + frac) / 35.0;
+		double hue = seconds * F("lfx_kf_rgbspeed");
+		TextureID skull = TexMan.CheckForTexture("graphics/lfx/skull.png", TexMan.Type_Any);
+
+		int drawn = 0;
+		for (int i = 0; i < kills.Size() && drawn < rows; i++)
+		{
+			let kill = kills[i];
+			double age = level.maptime + frac - kill.born;
+			if (age >= life + leave || age < 0) continue;
+
+			String right = kill.victim;
+			String left = kill.killer;
+			String tool = gun && kill.weapon.Length() > 0 ? String.Format("[%s]", kill.weapon) : "";
+			String more = kill.streak > 1 && I("lfx_kf_streak") ? String.Format("x%d", kill.streak) : "";
+
+			double gap = 10 * base;
+			double picture = sprites ? rowHeight - 6 * base : 0;
+			double iconSize = icon ? 36 * base : 0;
+			double width = gap;
+			if (left.Length() > 0) width += (sprites && kill.killerCount > 0 ? picture + gap : 0) + TextWidth(left, textHeight) + gap;
+			if (tool.Length() > 0) width += TextWidth(tool, textHeight * 0.75) + gap;
+			width += iconSize + gap;
+			width += TextWidth(right, textHeight) + gap + (sprites && kill.victimCount > 0 ? picture + gap : 0);
+			if (more.Length() > 0) width += TextWidth(more, textHeight) + gap;
+
+			double x = onRight ? Screen.GetWidth() - margin - width : margin;
+			double slot = drawn * (rowHeight + 6 * base);
+			double y = fromBottom ? Screen.GetHeight() * 0.78 - rowHeight - slot - offset : margin + slot + offset;
+			drawn++;
+
+			// coming in, then going out
+			double alpha = F("lfx_kf_alpha");
+			double away = (onRight ? 1 : -1) * (width + margin);
+			double t = clamp(age / enter, 0.0, 1.0);
+			double ease = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+			double grow = 1.0;
+			if (styleIn == 0) x += away * (1.0 - ease);
+			else if (styleIn == 1) x += away * (1.0 - t) * cos(t * 540) * (1.0 - t * 0.3);
+			else if (styleIn == 2) alpha *= t;
+			else if (styleIn == 3) y += (fromBottom ? 1 : -1) * rowHeight * 2 * (1.0 - ease);
+			if (styleIn >= 2) alpha *= ease;
+			if (age > life)
+			{
+				double o = clamp((age - life) / leave, 0.0, 1.0);
+				if (styleOut == 0) x += away * o * o;
+				else if (styleOut == 1) alpha *= 1.0 - o;
+				else if (styleOut == 2) y += (fromBottom ? 1 : -1) * rowHeight * o;
+				else x -= away * 0.25 * o;
+				if (styleOut != 1) alpha *= 1.0 - o * o;
+			}
+			if (alpha <= 0.01) continue;
+
+			Color accent = Picked(kill.byPlayer ? "lfx_kf_color" : "lfx_kf_color2");
+			bool rainbow = I("lfx_kf_rgb") != 0;
+			if (rainbow) accent = Rainbow(hue + i * 0.13);
+
+			int background = I("lfx_kf_back");
+			if (background > 0)
+			{
+				Box(x, y, width, rowHeight, Color(255, 0, 0, 0), alpha * F("lfx_kf_backalpha"));
+				double strip = 6 * base;
+				if (background == 2) Box(onRight ? x + width - strip : x, y, strip, rowHeight, accent, alpha);
+				else if (background == 3)
+				{
+					Box(x, y, width, 3 * base, accent, alpha);
+					Box(x, y + rowHeight - 3 * base, width, 3 * base, accent, alpha);
+				}
+			}
+
+			double step = seconds * F("lfx_kf_walk");
+			double textY = y + (rowHeight - textHeight) * 0.5;
+			double bottom = y + rowHeight - 3 * base;
+			double at = x + gap;
+			if (left.Length() > 0)
+			{
+				if (sprites && kill.killerCount > 0)
+				{
+					Picture(kill, true, at + picture * 0.5, bottom, picture, alpha, step);
+					at += picture + gap;
+				}
+				Text(left, at, textY, textHeight, accent, alpha, rainbow ? hue : -1);
+				at += TextWidth(left, textHeight) + gap;
+			}
+			if (tool.Length() > 0)
+			{
+				Text(tool, at, textY + textHeight * 0.14, textHeight * 0.75, Color(255, 190, 190, 190), alpha);
+				at += TextWidth(tool, textHeight * 0.75) + gap;
+			}
+			if (icon && skull.IsValid())
+			{
+				double pop = age < enter + 8 ? 1.0 + 0.5 * max(0.0, 1.0 - abs(age - enter) / 8.0) : 1.0;
+				double sz = iconSize * pop;
+				Screen.DrawTexture(skull, false, at + (iconSize - sz) * 0.5, y + (rowHeight - sz) * 0.5, DTA_DestWidthF, sz,
+					DTA_DestHeightF, sz, DTA_TopLeft, true, DTA_Color, Picked("lfx_kf_skullcolor"), DTA_Alpha, alpha);
+			}
+			at += iconSize + gap;
+			Text(right, at, textY, textHeight, Color(255, 255, 255, 255), alpha);
+			at += TextWidth(right, textHeight) + gap;
+			if (sprites && kill.victimCount > 0)
+			{
+				Picture(kill, false, at + picture * 0.5, bottom, picture, alpha, step);
+				at += picture + gap;
+			}
+			if (more.Length() > 0) Text(more, at, textY, textHeight, Color(255, 255, 208, 48), alpha, rainbow ? hue : -1);
+		}
+	}
+}

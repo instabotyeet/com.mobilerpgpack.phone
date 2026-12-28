@@ -1,4 +1,4 @@
 GameInfo
 {
-	AddEventHandlers = "LauncherEffectsHandler"
+	AddEventHandlers = "LauncherEffectsHandler", "LauncherHudHandler"
 }

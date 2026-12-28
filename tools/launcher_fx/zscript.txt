@@ -1,5 +1,7 @@
 version "4.10"
 
+#include "hud.zs"
+
 // Visual effects and the third person camera of the Android launcher.
 class LauncherEffectsHandler : StaticEventHandler
 {

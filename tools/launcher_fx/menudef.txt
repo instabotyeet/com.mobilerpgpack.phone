@@ -88,6 +88,8 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "HD crosshair...", "LauncherCrosshairMenu"
 	Submenu "Hitmarker...", "LauncherHitmarkerMenu"
 	Submenu "Damage numbers...", "LauncherDamageMenu"
+	Submenu "Enemy HP bar...", "LauncherHpMenu"
+	Submenu "Killfeed...", "LauncherFeedMenu"
 	Submenu "Weapon wheel...", "LauncherWheelMenu"
 	Submenu "Wallhack...", "LauncherWallhackMenu"
 	StaticText " "
@@ -237,4 +239,131 @@ OptionMenu "LauncherTopMenu"
 	Option "Also cut all walls low", "lfx_cut_walls", "OnOff"
 	StaticText "Potong semua dinding (pintu pun hilang)."
 	Slider "Wall height left standing (0 = none)", "lfx_cut_height", 0.0, 160.0, 8.0, 0
+}
+
+OptionValue "LauncherHpType"
+{
+	0, "Full bar"
+	1, "Segmented bar"
+	2, "Thin bar"
+	3, "Numbers only"
+}
+
+OptionValue "LauncherHpColour"
+{
+	0, "By health"
+	1, "My colour"
+	2, "RGB rainbow"
+}
+
+OptionValue "LauncherHpShow"
+{
+	0, "Always"
+	1, "After damage"
+	2, "When I aim at it"
+}
+
+OptionValue "LauncherHpAnim"
+{
+	0, "Smooth + damage trail"
+	1, "None"
+	2, "Trail + shake"
+}
+
+OptionValue "LauncherKfPos"
+{
+	0, "Top right"
+	1, "Top left"
+	2, "Bottom right"
+	3, "Bottom left"
+}
+
+OptionValue "LauncherKfIn"
+{
+	0, "Slide"
+	1, "Bounce slide"
+	2, "Fade"
+	3, "Drop"
+}
+
+OptionValue "LauncherKfOut"
+{
+	0, "Slide out"
+	1, "Fade"
+	2, "Drop"
+	3, "Slide inward"
+}
+
+OptionValue "LauncherKfBack"
+{
+	0, "None"
+	1, "Dark panel"
+	2, "Colour side strip"
+	3, "Colour lines"
+}
+
+OptionMenu "LauncherHpMenu"
+{
+	Title "Enemy HP bar"
+	Option "HP bar", "lfx_hp", "OnOff"
+	Option "Type", "lfx_hp_type", "LauncherHpType"
+	Option "Show", "lfx_hp_show", "LauncherHpShow"
+	Option "Animation", "lfx_hp_anim", "LauncherHpAnim"
+	StaticText " "
+	StaticText "Colour", 1
+	Option "Colour mode", "lfx_hp_colormode", "LauncherHpColour"
+	ColorPicker "My colour", "lfx_hp_color"
+	Slider "RGB speed", "lfx_hp_rgbspeed", 0.0, 2.0, 0.05, 2
+	StaticText " "
+	StaticText "Size", 1
+	Slider "Width", "lfx_hp_width", 0.4, 2.5, 0.1, 1
+	Slider "Thickness", "lfx_hp_thick", 0.4, 3.0, 0.1, 1
+	Slider "Height above head", "lfx_hp_height", -32.0, 64.0, 2.0, 0
+	Slider "Segments", "lfx_hp_segments", 2.0, 30.0, 1.0, 0
+	Slider "Text size", "lfx_hp_textsize", 0.5, 2.5, 0.1, 1
+	StaticText " "
+	Option "Health number", "lfx_hp_number", "OnOff"
+	Option "Monster name", "lfx_hp_name", "OnOff"
+	Slider "Opacity", "lfx_hp_alpha", 0.2, 1.0, 0.05, 2
+	Slider "Empty part opacity", "lfx_hp_back", 0.0, 1.0, 0.05, 2
+	Slider "Range", "lfx_hp_range", 256.0, 8192.0, 256.0, 0
+}
+
+OptionMenu "LauncherFeedMenu"
+{
+	Title "Killfeed"
+	Option "Killfeed", "lfx_kf", "OnOff"
+	Option "Only my kills", "lfx_kf_mine", "OnOff"
+	Option "Position", "lfx_kf_pos", "LauncherKfPos"
+	Slider "Distance from edge", "lfx_kf_margin", 0.0, 200.0, 4.0, 0
+	Slider "Move up or down", "lfx_kf_offy", -200.0, 500.0, 10.0, 0
+	StaticText " "
+	StaticText "Animation", 1
+	Option "Comes in", "lfx_kf_stylein", "LauncherKfIn"
+	Slider "Time to come in", "lfx_kf_in", 0.05, 1.5, 0.05, 2
+	Option "Goes out", "lfx_kf_styleout", "LauncherKfOut"
+	Slider "Time to go out", "lfx_kf_out", 0.05, 1.5, 0.05, 2
+	Slider "Stays for (seconds)", "lfx_kf_time", 1.0, 15.0, 0.5, 1
+	Slider "Walking speed", "lfx_kf_walk", 0.0, 20.0, 1.0, 0
+	StaticText " "
+	StaticText "Size", 1
+	Slider "Overall size", "lfx_kf_size", 0.5, 2.5, 0.1, 1
+	Slider "Text size", "lfx_kf_textsize", 0.6, 2.0, 0.1, 1
+	Slider "Most rows", "lfx_kf_rows", 1.0, 8.0, 1.0, 0
+	StaticText " "
+	StaticText "Colour", 1
+	ColorPicker "My name", "lfx_kf_color"
+	ColorPicker "Monster killer name", "lfx_kf_color2"
+	ColorPicker "Skull", "lfx_kf_skullcolor"
+	Option "RGB rainbow", "lfx_kf_rgb", "OnOff"
+	Slider "RGB speed", "lfx_kf_rgbspeed", 0.0, 2.0, 0.05, 2
+	Option "Background", "lfx_kf_back", "LauncherKfBack"
+	Slider "Background opacity", "lfx_kf_backalpha", 0.0, 1.0, 0.05, 2
+	Slider "Opacity", "lfx_kf_alpha", 0.2, 1.0, 0.05, 2
+	StaticText " "
+	StaticText "Extras", 1
+	Option "Walking sprites", "lfx_kf_sprites", "OnOff"
+	Option "Skull icon", "lfx_kf_skull", "OnOff"
+	Option "Weapon name", "lfx_kf_weapon", "OnOff"
+	Option "Kill streak (x2, x3)", "lfx_kf_streak", "OnOff"
 }
