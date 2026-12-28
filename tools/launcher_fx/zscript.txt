@@ -6,6 +6,8 @@ class LauncherEffectsHandler : StaticEventHandler
 	LauncherCamera cameras[MAXPLAYERS];
 
 	Array<Inventory> glowing;
+	// monsters the player cannot see, for the wallhack to draw
+	Array<Actor> hidden;
 
 	// how far the crosshair is open, this tic and the last, and whether a monster is under it
 	double spread, lastSpread;
@@ -14,6 +16,7 @@ class LauncherEffectsHandler : StaticEventHandler
 	override void WorldLoaded(WorldEvent e)
 	{
 		glowing.Clear();
+		hidden.Clear();
 	}
 
 	// a switched off effect costs nothing: its pass does not run
@@ -27,6 +30,7 @@ class LauncherEffectsHandler : StaticEventHandler
 		PPShader.SetEnabled("LauncherBodycam", lens && whole);
 		PPShader.SetEnabled("LauncherBodycamWorld", lens && !whole);
 		PPShader.SetEnabled("LauncherGrade", grade && grade.GetBool());
+		DrawHidden(e);
 		DrawCrosshair(e.FracTic);
 	}
 
@@ -94,6 +98,91 @@ class LauncherEffectsHandler : StaticEventHandler
 		}
 	}
 
+	private void FindHidden()
+	{
+		let on = CVar.FindCVar("lfx_wallhack");
+		PlayerPawn mo = players[consoleplayer].mo;
+		if (!on || !on.GetBool() || !mo)
+		{
+			hidden.Clear();
+			return;
+		}
+		if (level.maptime % 4 != 0) return;
+		hidden.Clear();
+		double range = CVar.FindCVar("lfx_wallhack_range").GetFloat();
+		let it = ThinkerIterator.Create("Actor");
+		Actor other;
+		while (other = Actor(it.Next()))
+		{
+			if (!other.bIsMonster || other.bFriendly || other.health <= 0 || other.Distance3D(mo) > range) continue;
+			if (mo.CheckSight(other, SF_IGNOREVISIBILITY)) continue;
+			hidden.Push(other);
+		}
+	}
+
+	// their own pictures, drawn over everything where they stand
+	private ui void DrawHidden(RenderEvent e)
+	{
+		if (automapactive || hidden.Size() == 0) return;
+		int x, y, w, h;
+		[x, y, w, h] = Screen.GetViewWindow();
+		double aspect = double(Screen.GetWidth()) / max(1, Screen.GetHeight());
+		double half = tan(clamp(players[consoleplayer].FOV, 10.0, 170.0) * 0.5);
+		double tany = aspect >= 4.0 / 3.0 ? half * 0.75 : half / aspect;
+		double tanx = tany * aspect;
+		double stretch = level.pixelstretch > 0 ? level.pixelstretch : 1.2;
+
+		// the level is drawn with the vertical stretched, so the view is worked out that way too
+		double flat = cos(e.ViewPitch), down = sin(e.ViewPitch) * stretch;
+		double length = sqrt(flat * flat + down * down);
+		double c = flat / length, d = down / length;
+		double yc = cos(e.ViewAngle), ys = sin(e.ViewAngle);
+		Vector3 forward = (yc * c, ys * c, -d);
+		Vector3 right = (ys, -yc, 0);
+		Vector3 up = (yc * d, ys * d, c);
+
+		double alpha = CVar.FindCVar("lfx_wallhack_alpha").GetFloat();
+		bool red = CVar.FindCVar("lfx_wallhack_red").GetBool();
+
+		for (int i = 0; i < hidden.Size(); i++)
+		{
+			Actor a = hidden[i];
+			if (!a || a.health <= 0 || !a.CurState) continue;
+			Vector3 at = a.prev + (a.pos - a.prev) * e.FracTic;
+			if ((at - a.pos).Length() > 128) at = a.pos;
+			Vector3 to = level.Vec3Diff(e.ViewPos, at);
+			to.z *= stretch;
+			double depth = to dot forward;
+			if (depth < 8) continue;
+
+			int rotation = int(((atan2(to.y, to.x) - a.angle + 202.5) % 360.0 + 360.0) % 360.0 / 22.5) & 15;
+			TextureID tex;
+			bool flip;
+			[tex, flip] = a.CurState.GetSpriteTexture(rotation, 0, (1, 1), a.sprite, a.frame);
+			if (!tex.IsValid()) continue;
+
+			double sx = x + w * 0.5 * (1.0 + (to dot right) / depth / tanx);
+			double sy = y + h * 0.5 * (1.0 - (to dot up) / depth / tany);
+			// screen pixels for one map unit at that distance
+			double unit = w * 0.5 / (depth * tanx);
+			Vector2 size = TexMan.GetScaledSize(tex);
+			Vector2 off = TexMan.GetScaledOffset(tex);
+			double sw = size.x * a.scale.x * unit, sh = size.y * a.scale.y * unit * stretch;
+			double left = sx - (flip ? size.x - off.x : off.x) * a.scale.x * unit;
+			double top = sy - off.y * a.scale.y * unit * stretch;
+			if (red)
+			{
+				Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, sw, DTA_DestHeightF, sh, DTA_TopLeft, true,
+					DTA_FlipX, flip, DTA_Alpha, alpha, DTA_FillColor, 0xFF2020);
+			}
+			else
+			{
+				Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, sw, DTA_DestHeightF, sh, DTA_TopLeft, true,
+					DTA_FlipX, flip, DTA_Alpha, alpha);
+			}
+		}
+	}
+
 	// walking and shooting open the crosshair, standing still closes it; crouching holds it tighter
 	private void UpdateSpread()
 	{
@@ -117,6 +206,7 @@ class LauncherEffectsHandler : StaticEventHandler
 	override void WorldTick()
 	{
 		UpdateSpread();
+		FindHidden();
 		for (int i = 0; i < MAXPLAYERS; i++)
 		{
 			if (playeringame[i] && players[i].mo) UpdateCamera(i);

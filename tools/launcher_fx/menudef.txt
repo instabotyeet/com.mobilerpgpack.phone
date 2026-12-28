@@ -169,6 +169,16 @@ OptionMenu "LauncherTopMenu"
 	Slider "Wall height left standing (0 = none)", "lfx_cut_height", 0.0, 160.0, 8.0, 0
 }
 
+OptionMenu "LauncherWallhackMenu"
+{
+	Title "Wallhack"
+	Option "See monsters through walls", "lfx_wallhack", "OnOff"
+	StaticText "Musuh yang terlindung dilukis ikut gerakan sebenar."
+	Option "Red silhouette", "lfx_wallhack_red", "OnOff"
+	Slider "Opacity", "lfx_wallhack_alpha", 0.1, 1.0, 0.05, 2
+	Slider "Range", "lfx_wallhack_range", 256.0, 8192.0, 256.0, 0
+}
+
 OptionMenu "LauncherSfxMenu"
 {
 	Title "Screen effects"
@@ -259,6 +269,7 @@ OptionMenu "LauncherEffectsMenu"
 	StaticText " "
 		StaticText " "
 	Submenu "Top-down / third person camera...", "LauncherTopMenu"
+	Submenu "Wallhack...", "LauncherWallhackMenu"
 	StaticText " "
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
 	StaticText " "
