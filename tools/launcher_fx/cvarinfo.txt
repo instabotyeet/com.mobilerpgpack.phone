@@ -16,12 +16,6 @@ server float lfx_chroma = 0.012;
 server float lfx_vignette = 0.35;
 server float lfx_grain = 0.05;
 
-server bool lfx_grade = false;
-server float lfx_exposure = 1.0;
-server float lfx_contrast = 1.08;
-server float lfx_saturation = 1.05;
-server float lfx_warmth = 0.0;
-server float lfx_sharpen = 0.3;
 
 server bool lfx_cam = false;
 server bool lfx_cam_follow = false;
@@ -61,17 +55,3 @@ server float lfx_ghost_alpha = 0.25;
 server float lfx_ghost_radius = 112.0;
 server float lfx_cut_height = 40.0;
 
-server float lfx_tint = 0.0;
-server float lfx_shadows = 0.0;
-server float lfx_midtones = 1.0;
-server float lfx_highlights = 0.0;
-server float lfx_tonemap = 0.0;
-server float lfx_vibrance = 0.0;
-server float lfx_shadowhue = 210.0;
-server float lfx_shadowtone = 0.0;
-server float lfx_highhue = 35.0;
-server float lfx_hightone = 0.0;
-server float lfx_clarity = 0.0;
-server float lfx_bloom = 0.0;
-server float lfx_bloomstart = 0.7;
-server float lfx_fade = 0.0;

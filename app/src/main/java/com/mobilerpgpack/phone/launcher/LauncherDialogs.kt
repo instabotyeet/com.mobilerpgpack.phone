@@ -122,7 +122,6 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
         ModPresets.save(presets)
     }
 
-    var showGenerator by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         onChange(currentMods.value.toMutableList().apply { add(to.index, removeAt(from.index)) })
@@ -212,14 +211,6 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
                 }
             }
         }
-        OutlinedButton(
-            onClick = { showGenerator = true },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp)
-        ) { Text("PBR GENERATOR", color = accent, fontWeight = FontWeight.Bold) }
-        if (showGenerator) {
-            PbrDialog(mods, onMade = { onChange((currentMods.value - it) + it) }) { showGenerator = false }
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (mods.isNotEmpty()) {
                 OutlinedButton(onClick = { onChange(emptyList()) }, shape = RoundedCornerShape(10.dp)) {
@@ -227,95 +218,6 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
                 }
             }
             AccentButton("+ ADD MODS", Modifier.weight(1f)) { picker.launch(arrayOf("*/*")) }
-        }
-    }
-}
-
-@Composable
-private fun PbrDialog(mods: List<String>, onMade: (String) -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var relief by remember { mutableStateOf(1f) }
-    var displacement by remember { mutableStateOf(true) }
-    var working by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var output by remember { mutableStateOf<File?>(null) }
-
-    fun export(uri: android.net.Uri?, gldefsOnly: Boolean) {
-        val file = output ?: return
-        if (uri == null) return
-        scope.launch {
-            status = runCatching {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)!!.use { PbrGenerator.export(file, gldefsOnly, it) }
-                }
-                "Exported."
-            }.getOrElse { "Export failed: ${it.message}" }
-        }
-    }
-    val pk3Exporter = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { export(it, false) }
-    val textExporter = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
-    ) { export(it, true) }
-
-    fun start(sources: () -> List<String>) {
-        if (working) return
-        working = true
-        status = "Reading..."
-        scope.launch {
-            status = runCatching {
-                val result = withContext(Dispatchers.IO) {
-                    PbrGenerator.generate(
-                        sources().map { File(it) }.filter { it.isFile },
-                        mods.map { File(it) }.filter { it.isFile },
-                        PbrGenerator.Options(relief, displacement)
-                    ) { done, total, name -> status = "${done + 1} / $total   $name" }
-                }
-                result.file?.let { onMade(it.absolutePath); output = it }
-                buildString {
-                    if (result.file == null) append("Nothing to make. Images must be PNG or JPG inside a zip or pk3.")
-                    else append("Done: ${result.made} textures. ${result.file.name} is now in the mod list.")
-                    if (result.reused > 0) append("\n${result.reused} maps taken from the pack itself.")
-                    if (result.skipped > 0) append("\n${result.skipped} already had materials.")
-                    if (result.failed > 0) append("\n${result.failed} could not be read.")
-                }
-            }.getOrElse { "Failed: ${it.message}" }
-            working = false
-        }
-    }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) start { ModStore.resolve(context, uris).first }
-    }
-
-    Window("PBR GENERATOR", { if (!working) onClose() }) {
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Buat normal, metallic, roughness, AO, displacement dan brightmap dari gambar tekstur, siap dengan gldefs.txt.",
-                color = secondary, fontSize = 12.sp)
-            Text("Relief: ${(relief * 100).toInt()}%", color = Color.White, fontSize = 13.sp)
-            androidx.compose.material3.Slider(value = relief, onValueChange = { relief = it }, valueRange = 0.25f..2.5f)
-            Text("Dalam mana bonggol dan celah.", color = secondary, fontSize = 11.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Displacement", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Switch(checked = displacement, onCheckedChange = { displacement = it })
-            }
-            Text("Nampak ada kedalaman, tapi lagi berat.", color = secondary, fontSize = 11.sp)
-            Text(status, color = Color.White, fontSize = 12.sp)
-        }
-        AccentButton("PICK ZIP / PK3", Modifier.fillMaxWidth()) { if (!working) picker.launch(arrayOf("*/*")) }
-        AccentButton("SCAN LOADED MODS", Modifier.fillMaxWidth()) {
-            start { mods.filterNot { PbrGenerator.isGenerated(it) } }
-        }
-        output?.let { file ->
-            if (!working) {
-                AccentButton("EXPORT PK3", Modifier.fillMaxWidth()) { pk3Exporter.launch(file.name) }
-                AccentButton("EXPORT GLDEFS.TXT", Modifier.fillMaxWidth()) { textExporter.launch("gldefs.txt") }
-            }
         }
     }
 }

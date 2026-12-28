@@ -1,50 +1,3 @@
-OptionValue "LauncherTonemap"
-{
-	0, "Off"
-	1, "ACES"
-	2, "Filmic"
-	3, "Soft"
-}
-
-OptionMenu "LauncherGradeMenu"
-{
-	Title "Colour grading"
-	Option "Colour grading", "lfx_grade", "OnOff"
-	StaticText " "
-	StaticText "Looks", 1
-	SafeCommand "Look: Neutral", "lfx_grade true; lfx_exposure 1; lfx_contrast 1.08; lfx_saturation 1.05; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows 0.0; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 0.0; lfx_vibrance 0.0; lfx_shadowhue 210.0; lfx_shadowtone 0.0; lfx_highhue 35.0; lfx_hightone 0.0; lfx_clarity 0.0; lfx_bloom 0.0; lfx_bloomstart 0.7; lfx_fade 0.0"
-	SafeCommand "Look: Cinematic", "lfx_grade true; lfx_exposure 1.15; lfx_contrast 1.2; lfx_saturation 1.05; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows 0.0; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 1; lfx_vibrance 0.0; lfx_shadowhue 210.0; lfx_shadowtone 0.35; lfx_highhue 35.0; lfx_hightone 0.25; lfx_clarity 0.3; lfx_bloom 0.35; lfx_bloomstart 0.7; lfx_fade 0.0"
-	SafeCommand "Look: Horror", "lfx_grade true; lfx_exposure 0.85; lfx_contrast 1.35; lfx_saturation 0.55; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows -0.25; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 0.0; lfx_vibrance 0.0; lfx_shadowhue 190; lfx_shadowtone 0.4; lfx_highhue 35.0; lfx_hightone 0.0; lfx_clarity 0.6; lfx_bloom 0.0; lfx_bloomstart 0.7; lfx_fade 0.0"
-	SafeCommand "Look: Vivid", "lfx_grade true; lfx_exposure 1; lfx_contrast 1.2; lfx_saturation 1.2; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows 0.0; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 0.0; lfx_vibrance 0.6; lfx_shadowhue 210.0; lfx_shadowtone 0.0; lfx_highhue 35.0; lfx_hightone 0.0; lfx_clarity 0.4; lfx_bloom 0.5; lfx_bloomstart 0.7; lfx_fade 0.0"
-	SafeCommand "Look: Retro", "lfx_grade true; lfx_exposure 1; lfx_contrast 1.08; lfx_saturation 0.85; lfx_warmth 0.35; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows 0.0; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 0.0; lfx_vibrance 0.0; lfx_shadowhue 260; lfx_shadowtone 0.25; lfx_highhue 45; lfx_hightone 0.3; lfx_clarity 0.0; lfx_bloom 0.0; lfx_bloomstart 0.7; lfx_fade 0.5"
-	SafeCommand "Look: Noir", "lfx_grade true; lfx_exposure 1.2; lfx_contrast 1.5; lfx_saturation 0; lfx_warmth 0; lfx_sharpen 0.3; lfx_tint 0.0; lfx_shadows -0.15; lfx_midtones 1.0; lfx_highlights 0.0; lfx_tonemap 2; lfx_vibrance 0.0; lfx_shadowhue 210.0; lfx_shadowtone 0.0; lfx_highhue 35.0; lfx_hightone 0.0; lfx_clarity 0.7; lfx_bloom 0.0; lfx_bloomstart 0.7; lfx_fade 0.0"
-	StaticText " "
-	StaticText "Light", 1
-	Slider "Exposure", "lfx_exposure", 0.3, 2.5, 0.05, 2
-	Slider "Contrast", "lfx_contrast", 0.5, 2.0, 0.02, 2
-	Option "Tone mapping", "lfx_tonemap", "LauncherTonemap"
-	Slider "Shadows", "lfx_shadows", -1, 1, 0.05, 2
-	Slider "Midtones", "lfx_midtones", 0.5, 2, 0.05, 2
-	Slider "Highlights", "lfx_highlights", -1, 1, 0.05, 2
-	StaticText " "
-	StaticText "Colour", 1
-	Slider "Saturation", "lfx_saturation", 0.0, 2.0, 0.05, 2
-	Slider "Warmth", "lfx_warmth", -1.0, 1.0, 0.05, 2
-	Slider "Tint (green/magenta)", "lfx_tint", -1, 1, 0.05, 2
-	Slider "Vibrance", "lfx_vibrance", -1, 1, 0.05, 2
-	Slider "Shadow colour (hue)", "lfx_shadowhue", 0, 360, 5, 0
-	Slider "Shadow colour amount", "lfx_shadowtone", 0, 1, 0.05, 2
-	Slider "Highlight colour (hue)", "lfx_highhue", 0, 360, 5, 0
-	Slider "Highlight colour amount", "lfx_hightone", 0, 1, 0.05, 2
-	StaticText " "
-	StaticText "Detail and film", 1
-	Slider "Sharpen", "lfx_sharpen", 0.0, 1.5, 0.05, 2
-	Slider "Clarity", "lfx_clarity", -0.5, 1.5, 0.05, 2
-	Slider "Bloom around lights", "lfx_bloom", 0, 1.5, 0.05, 2
-	Slider "Bloom starts at brightness", "lfx_bloomstart", 0.3, 1, 0.05, 2
-	Slider "Faded film", "lfx_fade", 0, 1, 0.05, 2
-}
-
 OptionValue "LauncherXhStyle"
 {
 	0, "Cross"
@@ -85,90 +38,6 @@ OptionMenu "LauncherCrosshairMenu"
 	StaticText "Berapa jelas."
 }
 
-OptionMenu "LauncherWetMenu"
-{
-	Title "Wet surfaces"
-	StaticText "Semua map. OpenGL sahaja."
-	Option "Wet / metal shader", "r_wet_on", "OnOff"
-	StaticText " "
-	SafeCommand "Preset: Damp", "r_wet_on true; r_wet 0.6; r_wet_reflect 0.7; r_wet_gloss 0.4; r_wet_dark 0.2; r_wet_metal 0"
-	SafeCommand "Preset: Glossy", "r_wet_on true; r_wet 1; r_wet_reflect 1.3; r_wet_gloss 0.65; r_wet_dark 0.3; r_wet_metal 0"
-	SafeCommand "Preset: Polished", "r_wet_on true; r_wet 1; r_wet_reflect 1.6; r_wet_gloss 0.9; r_wet_dark 0.1; r_wet_metal 0"
-	SafeCommand "Preset: Metal", "r_wet_on true; r_wet 1; r_wet_metal 0.8; r_wet_reflect 1.4; r_wet_gloss 0.7; r_wet_dark 0; r_wet_floor 1; r_wet_wall 1; r_wet_ceiling 0.7"
-	StaticText " "
-	Slider "Amount", "r_wet", 0, 1, 0.05, 2
-	StaticText "Kuat mana kesan. 0 = tutup."
-	Slider "Metallic", "r_wet_metal", 0, 1, 0.05, 2
-	StaticText "Permukaan nampak macam besi."
-	Slider "Reflection", "r_wet_reflect", 0, 3, 0.1, 2
-	StaticText "Kuat mana pantulan."
-	Slider "Gloss", "r_wet_gloss", 0, 1, 0.05, 2
-	StaticText "Tinggi = pantulan tajam."
-	Slider "Darken", "r_wet_dark", 0, 0.8, 0.05, 2
-	StaticText "Permukaan basah jadi gelap."
-	Slider "On floors", "r_wet_floor", 0, 1, 0.05, 2
-	StaticText "Kesan pada lantai."
-	Slider "On walls", "r_wet_wall", 0, 1, 0.05, 2
-	StaticText "Kesan pada dinding."
-	Slider "On ceilings", "r_wet_ceiling", 0, 1, 0.05, 2
-	StaticText "Kesan pada siling."
-}
-
-OptionValue "LauncherSfxQuality"
-{
-	0, "Low (ringan)"
-	1, "Medium"
-	2, "High"
-	3, "Ultra (berat)"
-}
-
-OptionValue "LauncherSfxDebug"
-{
-	0, "Off"
-	1, "Shadow only"
-	2, "Light only"
-}
-
-OptionMenu "LauncherTopMenu"
-{
-	Title "Top-down camera"
-	Option "Outside camera", "lfx_cam", "OnOff"
-	SafeCommand "Preset: top down", "lfx_cam true; r_dithertransparency false; lfx_cam_follow false; lfx_cam_pitch 70; lfx_cam_yaw 90; lfx_cam_distance 420; gl_billboard_mode 1"
-	SafeCommand "Preset: angled", "lfx_cam true; r_dithertransparency false; lfx_cam_follow false; lfx_cam_pitch 45; lfx_cam_yaw 90; lfx_cam_distance 260; gl_billboard_mode 0"
-	StaticText " "
-	Slider "Tilt (looking down)", "lfx_cam_pitch", 20.0, 85.0, 5.0, 0
-	StaticText "Tinggi sudut kamera."
-	Slider "Distance", "lfx_cam_distance", 100.0, 1200.0, 20.0, 0
-	StaticText "Jarak kamera dari player."
-	Slider "Direction", "lfx_cam_yaw", 0.0, 345.0, 15.0, 0
-	Slider "Camera height", "lfx_cam_height", -64.0, 256.0, 8.0, 0
-	Slider "Camera looks ahead to the aim", "lfx_cam_lead", 0.0, 1.0, 0.05, 2
-	Slider "Camera smoothing", "lfx_cam_smooth", 0.0, 0.9, 0.05, 2
-	Option "Turn with the player", "lfx_cam_follow", "OnOff"
-	Option "Stick follows the screen", "lfx_cam_screenmove", "OnOff"
-	Option "Sprites face the camera", "gl_billboard_mode", "OnOff"
-	StaticText " "
-	StaticText "Crosshair", 1
-	StaticText "Drag to move it anywhere on the screen."
-	Option "Crosshair", "lfx_aim", "OnOff"
-	Slider "Crosshair speed", "lfx_aim_speed", 0.2, 4.0, 0.1, 1
-	Submenu "Crosshair shape and size...", "LauncherCrosshairMenu"
-	Option "Auto aim at enemies", "lfx_autoaim", "OnOff"
-	Slider "Auto aim angle", "lfx_autoaim_angle", 2.0, 30.0, 1.0, 0
-	Slider "Auto aim range", "lfx_autoaim_range", 128.0, 2048.0, 64.0, 0
-	StaticText " "
-	StaticText "Walls", 1
-	Option "See-through in front of player", "lfx_ghost", "OnOff"
-	StaticText "Dinding, pintu, tiang yang halang jadi lut sinar."
-	Slider "How solid they stay", "lfx_ghost_alpha", 0.0, 0.8, 0.05, 2
-	StaticText "0 = hilang terus, tinggi = lebih jelas."
-	Slider "Size of the see-through circle", "lfx_ghost_radius", 32.0, 320.0, 8.0, 0
-	Option "Hide ceilings", "lfx_cutaway", "OnOff"
-	Option "Also cut all walls low", "lfx_cut_walls", "OnOff"
-	StaticText "Potong semua dinding (pintu pun hilang)."
-	Slider "Wall height left standing (0 = none)", "lfx_cut_height", 0.0, 160.0, 8.0, 0
-}
-
 OptionMenu "LauncherWallhackMenu"
 {
 	Title "Wallhack"
@@ -177,75 +46,6 @@ OptionMenu "LauncherWallhackMenu"
 	Option "Red silhouette", "lfx_wallhack_red", "OnOff"
 	Slider "Opacity", "lfx_wallhack_alpha", 0.1, 1.0, 0.05, 2
 	Slider "Range", "lfx_wallhack_range", 256.0, 8192.0, 256.0, 0
-}
-
-OptionMenu "LauncherSfxMenu"
-{
-	Title "Screen effects"
-	StaticText "Semua map, tak perlu PBR. OpenGL sahaja."
-	Option "Screen effects", "r_sfx", "OnOff"
-	StaticText " "
-	SafeCommand "Preset: Subtle", "r_sfx true; r_sfx_ao 0.6; r_sfx_gi 0.7; r_sfx_reflect 0.2; r_sfx_radius 56"
-	SafeCommand "Preset: Cinematic RT", "r_sfx true; r_sfx_ao 0.9; r_sfx_gi 1.4; r_sfx_reflect 0.45; r_sfx_radius 72; lfx_grade true; lfx_tonemap 1; lfx_contrast 1.12; lfx_bloom 0.35; lfx_clarity 0.2"
-	SafeCommand "Preset: Shiny floors", "r_sfx true; r_sfx_ao 0.7; r_sfx_gi 1; r_sfx_reflect 0.8; r_sfx_radius 64"
-	StaticText " "
-	Slider "Corner shadows", "r_sfx_ao", 0, 1.5, 0.05, 2
-	StaticText "Gelap kat bucu dan celah."
-	Slider "Bounce light", "r_sfx_gi", 0, 3, 0.1, 2
-	StaticText "Benda terang sinar sekeliling."
-	Slider "Reflection", "r_sfx_reflect", 0, 1, 0.05, 2
-	StaticText "Pantulan, paling jelas kat lantai."
-	Slider "Radius", "r_sfx_radius", 16, 192, 8, 0
-	StaticText "Jauh mana bayang merebak."
-	Option "Quality", "r_sfx_quality", "LauncherSfxQuality"
-	Option "Show only", "r_sfx_debug", "LauncherSfxDebug"
-}
-
-OptionMenu "LauncherPBRMenu"
-{
-	Title "PBR materials"
-	StaticText "Only textures with PBR materials change"
-	Option "PBR materials", "r_pbr", "OnOff"
-	StaticText " "
-	SafeCommand "Preset: Default", "r_pbr_light 1; r_pbr_reflect 0.25; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
-	SafeCommand "Preset: Glossy", "r_pbr_light 1; r_pbr_reflect 0.8; r_pbr_shine 2; r_pbr_rough 0.5; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
-	SafeCommand "Preset: Wet", "r_pbr_light 1; r_pbr_reflect 1.2; r_pbr_shine 2.5; r_pbr_rough 0.25; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 0.7; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
-	SafeCommand "Preset: Metal", "r_pbr_light 1; r_pbr_reflect 1.4; r_pbr_shine 1.5; r_pbr_rough 0.45; r_pbr_metal 2; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
-	SafeCommand "Preset: Matte", "r_pbr_light 1; r_pbr_reflect 0; r_pbr_shine 0.5; r_pbr_rough 1.6; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
-	SafeCommand "Preset: Strong relief", "r_pbr_light 1; r_pbr_reflect 0.5; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 2.5; r_pbr_ao 2; r_pbr_ambient 1; gles_pbr_fill 2; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
-	StaticText " "
-	Slider "Brightness", "r_pbr_exposure", 0.2, 2, 0.05, 2
-	StaticText "Terang gelap permukaan PBR. 1 = biasa."
-	Slider "Highlight limit", "r_pbr_softclip", 0, 1, 0.05, 2
-	StaticText "Elak jadi putih menyilau. 0 = tutup."
-	Slider "Saturation", "r_pbr_saturation", 0, 2, 0.05, 2
-	StaticText "Pekat warna. 0 = hitam putih."
-	Slider "Contrast", "r_pbr_contrast", 0.5, 1.5, 0.05, 2
-	StaticText "Beza gelap dengan terang."
-	Slider "Fill light", "gles_pbr_fill", 0, 4.5, 0.1, 2
-	StaticText "Lampu bantuan bila takde lampu dekat."
-	Slider "Strength of lights", "r_pbr_light", 0, 12, 0.25, 2
-	StaticText "Kuat mana lampu dalam map."
-	Slider "Surrounding light", "r_pbr_ambient", 0, 3, 0.1, 2
-	StaticText "Cahaya asas sekeliling."
-	Slider "Light direction", "r_pbr_lightdir", 0, 1, 0.05, 2
-	StaticText "Bonggol ikut arah lampu. 0 = lama."
-	Slider "Metal look", "r_pbr_metallook", 0, 1, 0.05, 2
-	StaticText "Besi nampak lain dari batu."
-	Slider "Relief depth", "r_pbr_relief", 0, 4, 0.1, 2
-	StaticText "Dalam bonggol dan lekuk."
-	Slider "Crevice shadows", "r_pbr_ao", 0, 3, 0.1, 2
-	StaticText "Gelap di celah-celah."
-	Slider "Highlight", "r_pbr_shine", 0, 7.5, 0.25, 2
-	StaticText "Kilat titik cahaya."
-	Slider "Fake reflection", "r_pbr_reflect", 0, 4.5, 0.1, 2
-	StaticText "Pantulan tiruan, bukan bilik sebenar."
-	Slider "Roughness", "r_pbr_rough", 0.1, 3, 0.05, 2
-	StaticText "Rendah = licin, tinggi = kasar."
-	Slider "Metallic strength", "r_pbr_metal", 0, 3, 0.05, 2
-	StaticText "Berapa macam besi."
-	Slider "Reflection contrast", "r_pbr_envcontrast", 0.25, 3, 0.05, 2
-	StaticText "Tajam mana pantulan."
 }
 
 AddOptionMenu "OptionsMenu"
@@ -287,14 +87,7 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Item grows and shrinks", "lfx_glow_breathe", 0.0, 0.4, 0.02, 2
 	Slider "Range", "lfx_glow_range", 128.0, 2048.0, 64.0, 0
 	StaticText " "
-	Option "PBR materials", "r_pbr", "OnOff"
-	Option "Wet / metal shader", "r_wet_on", "OnOff"
-	Option "Screen effects (shadow, bounce, reflection)", "r_sfx", "OnOff"
-	Submenu "Screen effects...", "LauncherSfxMenu"
 	Submenu "HD crosshair...", "LauncherCrosshairMenu"
-	Submenu "Wet surfaces...", "LauncherWetMenu"
-	Submenu "PBR materials...", "LauncherPBRMenu"
-	Submenu "Colour grading...", "LauncherGradeMenu"
 	StaticText " "
 	StaticText "Screen recording", 1
 	SafeCommand "Hide the game HUD and crosshair", "screenblocks 12; crosshair 0"

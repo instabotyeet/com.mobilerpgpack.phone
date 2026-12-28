@@ -1,11 +1,11 @@
 diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
-index 2e0b155..5f3ecb1 100644
+index 5f6ad0b..db0bc62 100644
 --- a/src/common/rendering/gl/gl_renderstate.cpp
 +++ b/src/common/rendering/gl/gl_renderstate.cpp
-@@ -216,6 +216,9 @@ bool FGLRenderState::ApplyShader()
- 	activeShader->muWetB.Set(wetB);
- 	activeShader->muWetCeiling.Set(r_wet_ceiling);
- 	activeShader->muWetMetal.Set(r_wet_metal);
+@@ -161,6 +161,9 @@ bool FGLRenderState::ApplyShader()
+ 	activeShader->muBoneIndexBase.Set(-1);
+ 	activeShader->muClipSplit.Set(mClipSplit);
+ 	activeShader->muSpecularMaterial.Set(mGlossiness, mSpecularLevel);
 +	const float ghost[4] = { (float)mGhostMode, mGhostInfo[1], mGhostInfo[2], 0.f };
 +	activeShader->muGhostA.Set(mGhostPlayer);
 +	activeShader->muGhostB.Set(ghost);
@@ -13,47 +13,48 @@ index 2e0b155..5f3ecb1 100644
  	activeShader->muTextureAddColor.Set(mStreamData.uTextureAddColor);
  	activeShader->muTextureModulateColor.Set(mStreamData.uTextureModulateColor);
 diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
-index 351ea09..19b0b8e 100644
+index e7e31aa..26c093a 100644
 --- a/src/common/rendering/gl/gl_shader.cpp
 +++ b/src/common/rendering/gl/gl_shader.cpp
-@@ -617,6 +617,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
- 		uniform vec4 uWetB;
- 		uniform float uWetCeiling;
- 		uniform float uWetMetal;
+@@ -608,6 +608,9 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		// Blinn glossiness and specular level
+ 		uniform vec2 uSpecularMaterial;
+ 
 +		uniform vec4 uGhostA;
 +		uniform vec4 uGhostB;
- 
++
  		// matrices
  		uniform mat4 ModelMatrix;
-@@ -1098,6 +1100,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
- 	muWetB.Init(hShader, "uWetB");
- 	muWetCeiling.Init(hShader, "uWetCeiling");
- 	muWetMetal.Init(hShader, "uWetMetal");
+ 		uniform mat4 NormalModelMatrix;
+@@ -1078,6 +1081,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muInterpolationFactor.Init(hShader, "uInterpolationFactor");
+ 	muAlphaThreshold.Init(hShader, "uAlphaThreshold");
+ 	muSpecularMaterial.Init(hShader, "uSpecularMaterial");
 +	muGhostA.Init(hShader, "uGhostA");
 +	muGhostB.Init(hShader, "uGhostB");
  	muAddColor.Init(hShader, "uAddColor");
  	muTextureAddColor.Init(hShader, "uTextureAddColor");
  	muTextureModulateColor.Init(hShader, "uTextureModulateColor");
 diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
-index cc98e26..cbe3525 100644
+index 11969d5..e21057a 100644
 --- a/src/common/rendering/gl/gl_shader.h
 +++ b/src/common/rendering/gl/gl_shader.h
-@@ -291,6 +291,8 @@ private:
- 	FBufferedUniform4f muWetB;
- 	FBufferedUniform1f muWetCeiling;
- 	FBufferedUniform1f muWetMetal;
+@@ -281,6 +281,8 @@ private:
+ 	FBufferedUniform1f muInterpolationFactor;
+ 	FBufferedUniform1f muAlphaThreshold;
+ 	FBufferedUniform2f muSpecularMaterial;
 +	FBufferedUniform4f muGhostA;
 +	FBufferedUniform4f muGhostB;
  	FBufferedUniform1f muTimer;
  #ifdef NPOT_EMULATION
  	FBufferedUniform2f muNpotEmulation;
 diff --git a/src/common/rendering/hwrenderer/data/hw_renderstate.h b/src/common/rendering/hwrenderer/data/hw_renderstate.h
-index a5a2ecd..b02511a 100644
+index 3e17f16..1c95d82 100644
 --- a/src/common/rendering/hwrenderer/data/hw_renderstate.h
 +++ b/src/common/rendering/hwrenderer/data/hw_renderstate.h
-@@ -464,6 +464,17 @@ public:
- 		mWetSurface = on;
- 	}
+@@ -455,6 +455,17 @@ public:
+ 	void FlushBatches(EBatchBreak reason);
+ 	bool HasPendingBatches() const { return mPendingBatches > 0; }
  
 +	// walls between an outside camera and the player: 1 = leave them out, 2 = draw them see-through
 +	int mGhostMode = 0;
@@ -70,10 +71,10 @@ index a5a2ecd..b02511a 100644
  	void DrawQuad(int vertexindex, const FVector3 *corners, float ul, float ur, float vt, float vb, EBatchCategory category);
  	// A wall drawn as a 4-vertex triangle fan at vertexindex (lower left, upper left, upper right, lower
 diff --git a/src/rendering/hwrenderer/scene/hw_drawinfo.cpp b/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
-index 1853d34..b7cfe13 100644
+index 7c33fe3..e6d8a33 100644
 --- a/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
 +++ b/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
-@@ -489,14 +489,38 @@ HWDecal *HWDrawInfo::AddDecal(bool onmirror)
+@@ -488,14 +488,38 @@ HWDecal *HWDrawInfo::AddDecal(bool onmirror)
  // Android launcher: the outside camera of launcher_fx shows the level like a doll's house: no ceilings,
  // walls cut down to a chosen height. Negative when off. Set once for every scene drawn.
  float launcher_wallcut = -1.f;
@@ -112,7 +113,7 @@ index 1853d34..b7cfe13 100644
  }
  
  void HWDrawInfo::CreateScene(bool drawpsprites)
-@@ -576,6 +600,14 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+@@ -575,6 +599,14 @@ void HWDrawInfo::RenderScene(FRenderState &state)
  		drawlists[GLDL_MASKEDWALLSOFS].SortWalls(batching);
  	}
  
@@ -127,15 +128,16 @@ index 1853d34..b7cfe13 100644
  	// Part 1: solid geometry. This is set up so that there are no transparent parts
  	state.SetDepthFunc(DF_Less);
  	state.AlphaFunc(Alpha_GEqual, 0.f);
-@@ -602,6 +634,7 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+@@ -599,6 +631,8 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+ 		state.ClearDepthBias();
  	}
  
- 	state.SetWetSurface(false);
 +	state.SetGhostMode(0);
- 
++
  	screen->mBones->Map();
  	drawlists[GLDL_MODELS].Draw(this, state, false);
-@@ -613,6 +646,21 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+ 	screen->mBones->Unmap();
+@@ -609,6 +643,19 @@ void HWDrawInfo::RenderScene(FRenderState &state)
  	state.SetDepthFunc(DF_LEqual);
  	DrawDecals(state, Decals[0]);
  
@@ -144,12 +146,10 @@ index 1853d34..b7cfe13 100644
 +		state.SetGhostMode(2);
 +		state.SetDepthMask(false);
 +		state.AlphaFunc(Alpha_GEqual, gl_mask_threshold);
-+		state.SetWetSurface(true);
 +		drawlists[GLDL_PLAINWALLS].DrawWalls(this, state, false);
 +		drawlists[GLDL_PLAINFLATS].DrawFlats(this, state, false);
 +		drawlists[GLDL_MASKEDWALLS].DrawWalls(this, state, false);
 +		drawlists[GLDL_MASKEDFLATS].DrawFlats(this, state, false);
-+		state.SetWetSurface(false);
 +		state.SetGhostMode(0);
 +		state.SetDepthMask(true);
 +	}
@@ -157,6 +157,61 @@ index 1853d34..b7cfe13 100644
  	RenderAll.Unclock();
  }
  
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 9ac0e12..3ee3c80 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -851,6 +851,23 @@ vec3 AmbientOcclusionColor()
+ //
+ //===========================================================================
+ 
++#ifndef DIRECT_COPY
++// How far into the see-through circle a fragment between the camera and the player is: below 1 inside it
++float ghostDistance()
++{
++	if (pixelpos.y < uGhostB.z) return 2.0;	// the floor stays
++	vec3 toPlayer = uGhostA.xyz - uCameraPos.xyz;
++	vec3 to = pixelpos.xyz - uCameraPos.xyz;
++	float along = dot(to, toPlayer) / max(dot(toPlayer, toPlayer), 1.0);
++	// it blocks only if it stands nearer to the camera than the player does, going by the floor plan:
++	// the top of a wall behind the player is close to the line of sight too, and hides nothing
++	float flat2 = max(dot(toPlayer.xz, toPlayer.xz), 1.0);
++	if (along <= 0.0 || dot(to.xz, toPlayer.xz) / flat2 >= 1.0 - 20.0 / sqrt(flat2)) return 2.0;
++	// the same circle on the screen at every depth
++	return length(to - toPlayer * along) / max(uGhostA.w * along, 0.001);
++}
++#endif
++
+ void main()
+ {
+ #if defined(NO_CLIPDISTANCE_SUPPORT) && defined(CLIP_EMULATION)
+@@ -860,6 +877,15 @@ void main()
+ 	if (ClipDistanceA.x < 0.0 || ClipDistanceA.y < 0.0 || ClipDistanceA.z < 0.0 || ClipDistanceA.w < 0.0 || ClipDistanceB.x < 0.0) discard;
+ #endif
+ 
++#ifndef DIRECT_COPY
++	float ghost = 2.0;
++	if (uGhostB.x > 0.5)
++	{
++		ghost = ghostDistance();
++		if (uGhostB.x < 1.5 ? ghost < 1.0 : ghost >= 1.0) discard;
++	}
++#endif
++
+ #ifndef LEGACY_USER_SHADER
+ 	Material material;
+ 
+@@ -947,6 +973,10 @@ void main()
+ 	}
+ #endif
+ 
++#ifndef DIRECT_COPY
++	if (uGhostB.x > 1.5) frag.a *= mix(uGhostB.y, 1.0, smoothstep(0.65, 1.0, ghost));
++#endif
++
+ 	FragColor = frag;
+ 
+ #ifdef DITHERTRANS
 diff --git a/src/rendering/hwrenderer/scene/hw_walls.cpp b/src/rendering/hwrenderer/scene/hw_walls.cpp
 index 3405fea..802c373 100644
 --- a/src/rendering/hwrenderer/scene/hw_walls.cpp
@@ -174,56 +229,3 @@ index 3405fea..802c373 100644
  	{
  		// what hangs from the ceiling goes, what stands on the floor is cut; steps stay as they are
  		if (type == RENDERWALL_TOP) return;
-diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
-index f8aa844..d5755b9 100644
---- a/wadsrc/static/shaders/glsl/main.fp
-+++ b/wadsrc/static/shaders/glsl/main.fp
-@@ -854,6 +854,21 @@ vec3 AmbientOcclusionColor()
- #ifndef DIRECT_COPY
- // the wet surface effect of the walls and flats: darker, with puddles and a made up sky and lamps to reflect.
- // Nothing here needs material maps, the bumps come from the brightness of the texture itself.
-+// How far into the see-through circle a fragment between the camera and the player is: below 1 inside it
-+float ghostDistance()
-+{
-+	if (pixelpos.y < uGhostB.z) return 2.0;	// the floor stays
-+	vec3 toPlayer = uGhostA.xyz - uCameraPos.xyz;
-+	vec3 to = pixelpos.xyz - uCameraPos.xyz;
-+	float along = dot(to, toPlayer) / max(dot(toPlayer, toPlayer), 1.0);
-+	// it blocks only if it stands nearer to the camera than the player does, going by the floor plan:
-+	// the top of a wall behind the player is close to the line of sight too, and hides nothing
-+	float flat2 = max(dot(toPlayer.xz, toPlayer.xz), 1.0);
-+	if (along <= 0.0 || dot(to.xz, toPlayer.xz) / flat2 >= 1.0 - 20.0 / sqrt(flat2)) return 2.0;
-+	// the same circle on the screen at every depth
-+	return length(to - toPlayer * along) / max(uGhostA.w * along, 0.001);
-+}
-+
- vec3 wetSurface(vec3 color, vec3 base)
- {
- 	if (dot(vWorldNormal.xyz, vWorldNormal.xyz) < 0.5) return color;
-@@ -912,6 +927,15 @@ void main()
- 	if (ClipDistanceA.x < 0.0 || ClipDistanceA.y < 0.0 || ClipDistanceA.z < 0.0 || ClipDistanceA.w < 0.0 || ClipDistanceB.x < 0.0) discard;
- #endif
- 
-+#ifndef DIRECT_COPY
-+	float ghost = 2.0;
-+	if (uGhostB.x > 0.5)
-+	{
-+		ghost = ghostDistance();
-+		if (uGhostB.x < 1.5 ? ghost < 1.0 : ghost >= 1.0) discard;
-+	}
-+#endif
-+
- #ifndef LEGACY_USER_SHADER
- 	Material material;
- 
-@@ -1002,6 +1026,10 @@ void main()
- 	}
- #endif
- 
-+#ifndef DIRECT_COPY
-+	if (uGhostB.x > 1.5) frag.a *= mix(uGhostB.y, 1.0, smoothstep(0.65, 1.0, ghost));
-+#endif
-+
- 	FragColor = frag;
- 
- #ifdef DITHERTRANS

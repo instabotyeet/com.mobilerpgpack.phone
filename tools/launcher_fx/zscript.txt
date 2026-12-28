@@ -23,13 +23,11 @@ class LauncherEffectsHandler : StaticEventHandler
 	override void RenderOverlay(RenderEvent e)
 	{
 		let bodycam = CVar.FindCVar("lfx_bodycam");
-		let grade = CVar.FindCVar("lfx_grade");
 		let onWeapon = CVar.FindCVar("lfx_bodycam_weapon");
 		bool lens = bodycam && bodycam.GetBool();
 		bool whole = onWeapon && onWeapon.GetBool();
 		PPShader.SetEnabled("LauncherBodycam", lens && whole);
 		PPShader.SetEnabled("LauncherBodycamWorld", lens && !whole);
-		PPShader.SetEnabled("LauncherGrade", grade && grade.GetBool());
 		DrawHidden(e);
 		DrawCrosshair(e.FracTic);
 	}

@@ -237,47 +237,6 @@ class UZDoomComposeSettings : IEngineUIController, KoinComponent {
 
             DrawHorizontalDivider()
         }
-
-        Text("PBR LIGHTING", fontSize = 15.sp)
-        Text("Adjustable shader controls. Values are saved to uzdoom.ini for the next game launch.", fontSize = 11.sp)
-        val pbrLight by viewModel.pbrLightAsLiveData.observeAsState(1f)
-        val pbrReflect by viewModel.pbrReflectAsLiveData.observeAsState(0.5f)
-        val pbrShine by viewModel.pbrShineAsLiveData.observeAsState(1f)
-        val pbrRough by viewModel.pbrRoughAsLiveData.observeAsState(1f)
-        val pbrFill by viewModel.pbrFillAsLiveData.observeAsState(1f)
-        val pbrMetal by viewModel.pbrMetalAsLiveData.observeAsState(1f)
-        val pbrAo by viewModel.pbrAoAsLiveData.observeAsState(1f)
-        val pbrEnvContrast by viewModel.pbrEnvContrastAsLiveData.observeAsState(1f)
-        val pbrRelief by viewModel.pbrReliefAsLiveData.observeAsState(1f)
-        val pbrAmbient by viewModel.pbrAmbientAsLiveData.observeAsState(1f)
-
-        PbrSlider("Dynamic light strength", pbrLight, 0f..12f) { viewModel.pbrLight = it }
-        PbrSlider("Environment reflection", pbrReflect, 0f..4.5f) { viewModel.pbrReflect = it }
-        PbrSlider("Specular / shine", pbrShine, 0f..7.5f) { viewModel.pbrShine = it }
-        PbrSlider("Roughness multiplier", pbrRough, 0.1f..3f) { viewModel.pbrRough = it }
-        PbrSlider("PBR fill light", pbrFill, 0f..4.5f) { viewModel.pbrFill = it }
-        PbrSlider("Metallic strength", pbrMetal, 0f..3f) { viewModel.pbrMetal = it }
-        PbrSlider("Ambient occlusion strength", pbrAo, 0f..3f) { viewModel.pbrAo = it }
-        PbrSlider("Environment contrast", pbrEnvContrast, 0.25f..3f) { viewModel.pbrEnvContrast = it }
-        PbrSlider("Relief depth", pbrRelief, 0f..4f) { viewModel.pbrRelief = it }
-        PbrSlider("Surrounding light", pbrAmbient, 0f..3f) { viewModel.pbrAmbient = it }
-        TextButton(onClick = { viewModel.resetPbrSettings() }) { Text("RESET PBR DEFAULTS") }
-    }
-
-    @Composable
-    private fun PbrSlider(
-        label: String,
-        value: Float,
-        range: ClosedFloatingPointRange<Float>,
-        onValueChange: (Float) -> Unit
-    ) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, fontSize = 12.sp)
-                Text("%.2f".format(value), fontSize = 12.sp)
-            }
-            Slider(value = value.coerceIn(range), onValueChange = onValueChange, valueRange = range)
-        }
     }
 
     data class UZDoomMoreSettingsScreen(private val composeSettings: UZDoomComposeSettings) :

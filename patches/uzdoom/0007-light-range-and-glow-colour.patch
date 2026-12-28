@@ -1,0 +1,82 @@
+diff --git a/src/common/scripting/interface/vmnatives.cpp b/src/common/scripting/interface/vmnatives.cpp
+index 3a48f01..7aef93f 100644
+--- a/src/common/scripting/interface/vmnatives.cpp
++++ b/src/common/scripting/interface/vmnatives.cpp
+@@ -406,6 +406,41 @@ DEFINE_ACTION_FUNCTION_NATIVE(DHUDFont, Create, CreateHudFont)
+ //
+ //==========================================================================
+ 
++// the colour a graphic glows with: its pixels averaged, the vivid and bright ones counting most
++static int GetGlowColor(int texid)
++{
++	auto game = TexMan.GetGameTexture(FSetTextureID(texid));
++	if (!game || !game->GetTexture()) return 0;
++	auto bitmap = game->GetTexture()->GetBgraBitmap(nullptr);
++	double r = 0, g = 0, b = 0, total = 0;
++	for (int y = 0; y < bitmap.GetHeight(); y++)
++	{
++		const uint8_t* p = bitmap.GetPixels() + y * bitmap.GetPitch();
++		for (int x = 0; x < bitmap.GetWidth(); x++, p += 4)
++		{
++			if (p[3] < 128) continue;
++			const int high = max(max(p[0], p[1]), p[2]);
++			const int low = min(min(p[0], p[1]), p[2]);
++			const double weight = 1 + double(high - low) * high / 255.;
++			b += p[0] * weight;
++			g += p[1] * weight;
++			r += p[2] * weight;
++			total += weight;
++		}
++	}
++	const double top = max(max(r, g), b);
++	if (total <= 0 || top <= 0) return 0;
++	// full brightness, only the hue is the item's
++	return PalEntry(255, uint8_t(r * 255 / top), uint8_t(g * 255 / top), uint8_t(b * 255 / top));
++}
++
++DEFINE_ACTION_FUNCTION_NATIVE(_TexMan, GetGlowColor, GetGlowColor)
++{
++	PARAM_PROLOGUE;
++	PARAM_INT(tex);
++	ACTION_RETURN_INT(GetGlowColor(tex));
++}
++
+ DEFINE_ACTION_FUNCTION(_TexMan, GetName)
+ {
+ 	PARAM_PROLOGUE;
+diff --git a/src/rendering/hwrenderer/hw_dynlightdata.cpp b/src/rendering/hwrenderer/hw_dynlightdata.cpp
+index c99a1a3..483c83e 100644
+--- a/src/rendering/hwrenderer/hw_dynlightdata.cpp
++++ b/src/rendering/hwrenderer/hw_dynlightdata.cpp
+@@ -43,6 +43,10 @@ CVAR (Bool, gl_light_particles, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG);
+ // Sets up the parameters to render one dynamic light onto one plane
+ //
+ //==========================================================================
++// lights further from the viewer than this are left out (0: no limit). Only what the BSP found visible is
++// lit at all, this also spares the far away part of it.
++CVAR(Float, r_lightrange, 1536.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
+ bool GetLight(FDynLightData& dld, int group, Plane & p, FDynamicLight * light, bool checkside, double ticFrac = 1.0)
+ {
+ 	DVector3 pos = light->PosRelative(group);
+@@ -57,6 +61,8 @@ bool GetLight(FDynLightData& dld, int group, Plane & p, FDynamicLight * light, b
+ 		return false;
+ 	}
+ 
++	if (r_lightrange > 0 && (pos - r_viewpoint.Pos).Length() - radius > r_lightrange) return false;
++
+ 	AddLightToList(dld, group, light, false, ticFrac);
+ 	return true;
+ }
+diff --git a/wadsrc/static/zscript/engine/base.zs b/wadsrc/static/zscript/engine/base.zs
+index 06e026c..7347444 100644
+--- a/wadsrc/static/zscript/engine/base.zs
++++ b/wadsrc/static/zscript/engine/base.zs
+@@ -293,6 +293,7 @@ struct MusPlayingInfo native
+ 
+ struct TexMan
+ {
++	native static int GetGlowColor(TextureID tex);
+ 	enum EUseTypes
+ 	{
+ 		Type_Any,
