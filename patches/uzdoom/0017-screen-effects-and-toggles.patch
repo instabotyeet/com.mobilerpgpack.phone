@@ -519,3 +519,247 @@ index 0119fbc..f8aa844 100644
  	color += shine * (vec3(1.0) - clamp(color, 0.0, 1.0));
  
  	// metal: little colour of its own, the surroundings mirrored in the colour of the texture
+diff --git a/wadsrc/static/shaders/pp/screenfx.fp b/wadsrc/static/shaders/pp/screenfx.fp
+new file mode 100644
+index 0000000..fe92ff2
+--- /dev/null
++++ b/wadsrc/static/shaders/pp/screenfx.fp
+@@ -0,0 +1,238 @@
++/*
++** screenfx.fp
++**
++** Screen space ambient occlusion, bounce light and reflections.
++**
++** SPDX-License-Identifier: GPL-3.0-or-later
++*/
++
++layout(location=0) in vec2 TexCoord;
++layout(location=0) out vec4 FragColor;
++
++// Half resolution copies of the scene: its colour (8 bit), and the distance along the view axis (float)
++#if defined(SFX_COLOR)
++
++#if defined(MULTISAMPLE)
++layout(binding=0) uniform sampler2DMS ColorTexture;
++#else
++layout(binding=0) uniform sampler2D ColorTexture;
++#endif
++
++void main()
++{
++	vec2 uv = Scene.zw + TexCoord * Scene.xy;
++#if defined(MULTISAMPLE)
++	FragColor = texelFetch(ColorTexture, ivec2(max(uv * vec2(textureSize(ColorTexture)) - 0.25, vec2(0.0))), SampleIndex);
++#else
++	FragColor = texelFetch(ColorTexture, ivec2(max(uv * vec2(textureSize(ColorTexture, 0)) - 0.25, vec2(0.0))), 0);
++#endif
++}
++
++#elif defined(SFX_DEPTH)
++
++#if defined(MULTISAMPLE)
++layout(binding=0) uniform sampler2DMS DepthTexture;
++layout(binding=1) uniform sampler2DMS ColorTexture;
++#else
++layout(binding=0) uniform sampler2D DepthTexture;
++layout(binding=1) uniform sampler2D ColorTexture;
++#endif
++
++void main()
++{
++	vec2 uv = Scene.zw + TexCoord * Scene.xy;
++#if defined(MULTISAMPLE)
++	ivec2 ipos = ivec2(max(uv * vec2(textureSize(DepthTexture)) - 0.25, vec2(0.0)));
++	float alpha = texelFetch(ColorTexture, ipos, SampleIndex).a;
++	float depth = texelFetch(DepthTexture, ipos, SampleIndex).x;
++#else
++	ivec2 ipos = ivec2(max(uv * vec2(textureSize(DepthTexture, 0)) - 0.25, vec2(0.0)));
++	float alpha = texelFetch(ColorTexture, ipos, 0).a;
++	float depth = texelFetch(DepthTexture, ipos, 0).x;
++#endif
++	// Proj.z = near plane, Proj.w = far plane
++	float z = Proj.z * Proj.w / max(Proj.w - depth * (Proj.w - Proj.z), 0.0001);
++	// the sky leaves nothing to shade
++	if (alpha == 0.0 || depth >= 1.0) z = 60000.0;
++	FragColor = vec4(z, 0.0, 0.0, 1.0);
++}
++
++#elif defined(SFX_TRACE)
++
++layout(binding=0) uniform sampler2D SceneTexture;
++layout(binding=1) uniform sampler2D DepthTexture;
++
++float depthAt(vec2 uv)
++{
++	return textureLod(DepthTexture, uv, 0.0).r;
++}
++
++vec3 viewPos(vec2 uv, float z)
++{
++	return vec3((uv * 2.0 - 1.0) * z / Proj.xy, z);
++}
++
++vec3 fetchPos(ivec2 p, ivec2 size)
++{
++	p = clamp(p, ivec2(0), size - 1);
++	return viewPos((vec2(p) + 0.5) / vec2(size), texelFetch(DepthTexture, p, 0).r);
++}
++
++vec2 project(vec3 p)
++{
++	return p.xy * Proj.xy / p.z * 0.5 + 0.5;
++}
++
++void main()
++{
++	ivec2 size = textureSize(SceneTexture, 0);
++	ivec2 ipos = ivec2(gl_FragCoord.xy);
++	ivec2 cpos = clamp(ipos, ivec2(0), size - 1);
++	vec3 center = texelFetch(SceneTexture, cpos, 0).rgb;
++	float centerDepth = texelFetch(DepthTexture, cpos, 0).r;
++	FragColor = vec4(0.0, 0.0, 0.0, 1.0);
++	if (centerDepth >= 30000.0) return;
++
++	vec3 P = viewPos(TexCoord, centerDepth);
++
++	// normal from the depth, from the neighbours on the same surface
++	vec3 r = fetchPos(ipos + ivec2(1, 0), size) - P;
++	vec3 l = P - fetchPos(ipos - ivec2(1, 0), size);
++	vec3 u = fetchPos(ipos + ivec2(0, 1), size) - P;
++	vec3 d = P - fetchPos(ipos - ivec2(0, 1), size);
++	vec3 dx = abs(r.z) < abs(l.z) ? r : l;
++	vec3 dy = abs(u.z) < abs(d.z) ? u : d;
++	vec3 N = normalize(cross(dx, dy));
++	if (dot(N, P) > 0.0) N = -N;
++
++	// a 4x4 pattern, which the blur averages out
++	int bayer = ((ipos.x & 1) * 2 + (ipos.y & 1)) * 4 + ((ipos.x >> 1) & 1) * 2 + ((ipos.y >> 1) & 1);
++	float jitter = (float(bayer) + 0.5) / 16.0;
++
++	// ambient occlusion, and the light the surfaces around send here
++	float aoRadius = Params.w;
++	float giRadius = Params.w * 4.0;
++	vec2 screenRadius = min(vec2(giRadius * 0.5) * Proj.xy / P.z, vec2(0.45));
++	float ao = 0.0;
++	vec3 gi = vec3(0.0);
++	float aoWeight = 0.0;
++	float count = float(Samples);
++	for (int i = 0; i < Samples; i++)
++	{
++		float t = (float(i) + jitter) / count;
++		float angle = float(i) * 2.39996 + jitter * 6.28318;
++		vec2 uv = TexCoord + vec2(cos(angle), sin(angle)) * screenRadius * t * t;
++		if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
++		float sampleDepth = depthAt(uv);
++		if (sampleDepth >= 30000.0) continue;
++		vec3 s = textureLod(SceneTexture, uv, 0.0).rgb;
++		vec3 v = viewPos(uv, sampleDepth) - P;
++		float dist2 = dot(v, v) + 0.0001;
++		float ndl = max(dot(N, v) * inversesqrt(dist2) - 0.08, 0.0);
++
++		float near = max(1.0 - dist2 / (aoRadius * aoRadius), 0.0);
++		ao += ndl * near;
++		aoWeight += max(1.0 - dist2 / (aoRadius * aoRadius * 4.0), 0.0);
++
++		float far = max(1.0 - dist2 / (giRadius * giRadius), 0.0);
++		// bright things light their surroundings much more than dim ones
++		float lum = dot(s, vec3(0.299, 0.587, 0.114));
++		gi += s * (0.15 + lum * lum * 1.5) * sqrt(ndl) * far;
++	}
++	ao = clamp(1.0 - ao / max(aoWeight, 2.0) * 2.2 * Params.x, 0.15, 1.0);
++	gi = gi / count * Params.y * 3.0;
++	// what arrives is coloured by what it lands on
++	gi *= center * 0.9 + 0.1;
++
++	// reflections: floors most, more at grazing angles
++	if (Params.z > 0.0)
++	{
++		vec3 V = normalize(P);
++		float facing = clamp(dot(-V, N), 0.0, 1.0);
++		float floorness = smoothstep(0.75, 0.95, dot(N, Up.xyz));
++		float strength = Params.z * mix(0.12, 1.0, floorness) * (0.3 + 0.7 * pow(1.0 - facing, 3.0));
++		if (strength > 0.02)
++		{
++			vec3 R = reflect(V, N);
++			float stepSize = max(P.z * 0.025, 3.0);
++			float travel = stepSize * (0.5 + jitter);
++			float previous = 0.0;
++			for (int i = 0; i < Steps; i++)
++			{
++				vec3 Q = P + R * travel;
++				if (Q.z <= Proj.z) break;
++				vec2 uv = project(Q);
++				if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
++				float z = depthAt(uv);
++				float behind = Q.z - z;
++				if (behind > 0.5 && z < 30000.0 && behind < stepSize * 2.0 + 12.0)
++				{
++					// narrow down the hit
++					float a = previous, b = travel;
++					for (int j = 0; j < 4; j++)
++					{
++						float m = (a + b) * 0.5;
++						vec3 M = P + R * m;
++						if (M.z > depthAt(project(M))) b = m;
++						else a = m;
++					}
++					uv = project(P + R * b);
++					vec2 edge = smoothstep(vec2(0.0), vec2(0.12), uv) * smoothstep(vec2(0.0), vec2(0.12), 1.0 - uv);
++					float fade = edge.x * edge.y * (1.0 - float(i) / float(Steps)) * strength;
++					fade = clamp(fade * 1.4, 0.0, 0.9);
++					gi += textureLod(SceneTexture, uv, 0.0).rgb * fade;
++					ao *= 1.0 - fade * 0.6;
++					break;
++				}
++				previous = travel;
++				travel += stepSize;
++				stepSize *= 1.14;
++			}
++		}
++	}
++
++	// far surfaces (fog, darkness) get less of it
++	float distanceFade = 1.0 - smoothstep(1500.0, 3500.0, P.z);
++	FragColor = vec4(gi * distanceFade, mix(1.0, ao, distanceFade));
++}
++
++#elif defined(SFX_BLUR)
++
++layout(binding=0) uniform sampler2D TracedTexture;
++layout(binding=1) uniform sampler2D DepthTexture;
++
++void main()
++{
++	ivec2 size = textureSize(TracedTexture, 0);
++	ivec2 ipos = ivec2(gl_FragCoord.xy);
++	float z = texelFetch(DepthTexture, clamp(ipos, ivec2(0), size - 1), 0).r;
++	vec4 sum = vec4(0.0);
++	float total = 0.0;
++	for (int y = -2; y < 2; y++)
++	{
++		for (int x = -2; x < 2; x++)
++		{
++			ivec2 p = clamp(ipos + ivec2(x, y), ivec2(0), size - 1);
++			float sz = texelFetch(DepthTexture, p, 0).r;
++			float w = max(1.0 - abs(sz - z) / (z * 0.04 + 2.0), 0.001);
++			sum += texelFetch(TracedTexture, p, 0) * w;
++			total += w;
++		}
++	}
++	FragColor = sum / total;
++}
++
++#else
++
++layout(binding=0) uniform sampler2D BlurredTexture;
++
++void main()
++{
++	vec4 c = texture(BlurredTexture, TexCoord);
++	// blended as light + scene * occlusion; the other modes show one part alone
++	if (DebugMode == 1) FragColor = vec4(vec3(c.a), 1.0);
++	else if (DebugMode == 2) FragColor = vec4(c.rgb, 1.0);
++	else FragColor = vec4(c.rgb, c.a);
++}
++
++#endif
