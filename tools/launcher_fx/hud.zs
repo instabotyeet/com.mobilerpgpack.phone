@@ -1,4 +1,4 @@
-// Health bars over monsters and the killfeed of the Android launcher.
+// Health bars over monsters, the killfeed and the level stats of the Android launcher.
 
 class LauncherBar
 {
@@ -23,6 +23,8 @@ class LauncherHudHandler : StaticEventHandler
 	Array<LauncherBar> bars;
 	Array<LauncherKill> kills;
 	int lastKillTime, streak;
+	// level stats: kills, items, secrets as they were, and when each last went up
+	int statHad[3], statTime[3];
 
 	override void WorldLoaded(WorldEvent e)
 	{
@@ -30,6 +32,24 @@ class LauncherHudHandler : StaticEventHandler
 		kills.Clear();
 		lastKillTime = 0;
 		streak = 0;
+		for (int i = 0; i < 3; i++)
+		{
+			statHad[i] = 0;
+			statTime[i] = -1000;
+		}
+	}
+
+	private void WatchStats()
+	{
+		int now[3];
+		now[0] = level.killed_monsters;
+		now[1] = level.found_items;
+		now[2] = level.found_secrets;
+		for (int i = 0; i < 3; i++)
+		{
+			if (now[i] != statHad[i]) statTime[i] = level.maptime;
+			statHad[i] = now[i];
+		}
 	}
 
 	private static clearscope double F(String name)
@@ -79,6 +99,7 @@ class LauncherHudHandler : StaticEventHandler
 
 	override void WorldTick()
 	{
+		WatchStats();
 		PlayerPawn mo = players[consoleplayer].mo;
 		if (!mo) return;
 		if (!I("lfx_hp"))
@@ -276,6 +297,95 @@ class LauncherHudHandler : StaticEventHandler
 		if (automapactive) return;
 		if (I("lfx_hp")) DrawBars(e);
 		if (I("lfx_kf")) DrawFeed(e.FracTic);
+		if (I("lfx_st")) DrawStats(e.FracTic);
+	}
+
+	private ui void DrawStats(double frac)
+	{
+		double base = Screen.GetHeight() / 1080.0;
+		double height = 34 * base * F("lfx_st_size");
+		double pad = height * 0.3;
+		int corner = I("lfx_st_pos");
+		bool onRight = corner == 1 || corner == 3;
+		bool fromBottom = corner >= 2;
+		int anim = I("lfx_st_anim");
+		double opacity = F("lfx_st_alpha");
+		double seconds = (level.maptime + frac) / 35.0;
+		double hue = I("lfx_st_rgb") ? seconds * 0.35 : -1;
+
+		String names[4], values[4];
+		int changed[4];
+		bool complete[4];
+		int rows = 0;
+		static const String shows[] = { "lfx_st_kills", "lfx_st_items", "lfx_st_secrets" };
+		static const String labels[] = { "KILLS", "ITEMS", "SECRETS" };
+		int have[3], total[3];
+		have[0] = level.killed_monsters; total[0] = level.total_monsters;
+		have[1] = level.found_items; total[1] = level.total_items;
+		have[2] = level.found_secrets; total[2] = level.total_secrets;
+		for (int i = 0; i < 3; i++)
+		{
+			if (!I(shows[i])) continue;
+			names[rows] = labels[i];
+			values[rows] = String.Format("%d/%d", have[i], total[i]);
+			changed[rows] = statTime[i];
+			complete[rows] = total[i] > 0 && have[i] >= total[i];
+			rows++;
+		}
+		if (I("lfx_st_time"))
+		{
+			int t = level.maptime / 35;
+			names[rows] = "TIME";
+			values[rows] = t >= 3600 ? String.Format("%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String.Format("%d:%02d", t / 60, t % 60);
+			changed[rows] = -1000;	// the clock changes all the time: it stays still
+			complete[rows] = false;
+			rows++;
+		}
+		if (rows == 0) return;
+
+		double labelWidth = 0, valueWidth = 0;
+		for (int i = 0; i < rows; i++)
+		{
+			labelWidth = max(labelWidth, TextWidth(names[i], height));
+			valueWidth = max(valueWidth, TextWidth(values[i], height));
+		}
+		double step = height * 1.15;
+		double width = labelWidth + valueWidth + pad * 4;
+		double tall = rows * step + pad * 2;
+		double margin = 16 * base;
+		double x = onRight ? Screen.GetWidth() - margin - width : margin;
+		double offset = F("lfx_st_offy") * base;
+		double y = fromBottom ? Screen.GetHeight() * 0.78 - tall - offset : margin + offset;
+
+		if (I("lfx_st_back")) Box(x, y, width, tall, Color(255, 0, 0, 0), opacity * 0.45);
+
+		for (int i = 0; i < rows; i++)
+		{
+			double line = y + pad + i * step;
+			Color label = Picked("lfx_st_color");
+			Color value = complete[i] ? Picked("lfx_st_donecolor") : Color(255, 255, 255, 255);
+
+			// just gone up: 1 at the change, down to 0
+			double age = level.maptime + frac - changed[i];
+			double fresh = clamp(1.0 - age / 24.0, 0.0, 1.0);
+			double grow = 1.0, slide = 0, shake = 0;
+			if (fresh > 0 && anim > 0)
+			{
+				Color flash = Picked("lfx_st_flashcolor");
+				value = Color(255, int(value.r + (flash.r - value.r) * fresh), int(value.g + (flash.g - value.g) * fresh),
+					int(value.b + (flash.b - value.b) * fresh));
+				if (anim == 1) grow = 1.0 + 0.6 * fresh * fresh;			// pop
+				else if (anim == 2) slide = -step * 0.8 * fresh * fresh;	// drop in
+				else if (anim == 3) shake = sin(age * 120) * height * 0.25 * fresh;
+				Box(x, line, width, height, flash, opacity * 0.35 * fresh);
+			}
+
+			Text(names[i], x + pad, line, height, label, opacity, hue);
+			double size = height * grow;
+			double at = x + width - pad - TextWidth(values[i], size);
+			if (!onRight) at = x + pad * 3 + labelWidth;
+			Text(values[i], at + shake, line + slide - (size - height) * 0.5, size, value, opacity);
+		}
 	}
 
 	private ui void DrawBars(RenderEvent e)

@@ -100,3 +100,20 @@ server bool lfx_kf_skull = true;
 server bool lfx_kf_weapon = false;
 server bool lfx_kf_streak = true;
 server bool lfx_kf_mine = false;
+
+// level stats
+server bool lfx_st = true;
+server bool lfx_st_kills = true;
+server bool lfx_st_items = true;
+server bool lfx_st_secrets = true;
+server bool lfx_st_time = true;
+server int lfx_st_pos = 0;
+server float lfx_st_offy = 60.0;
+server float lfx_st_size = 1.0;
+server float lfx_st_alpha = 0.95;
+server int lfx_st_anim = 1;
+server bool lfx_st_back = true;
+server bool lfx_st_rgb = false;
+server color lfx_st_color = "ff c8 40";
+server color lfx_st_flashcolor = "ff 40 30";
+server color lfx_st_donecolor = "50 ff 70";
