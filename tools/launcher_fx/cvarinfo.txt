@@ -23,6 +23,8 @@ server float lfx_cam_pitch = 70.0;
 server float lfx_cam_yaw = 0.0;
 server float lfx_cam_distance = 420.0;
 server bool lfx_aim = true;
+server bool lfx_aim_line = true;
+server float lfx_aim_size = 1.8;
 server bool lfx_cam_screenmove = true;
 
 server bool lfx_glow = false;

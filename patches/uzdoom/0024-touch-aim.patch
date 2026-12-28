@@ -1,0 +1,91 @@
+diff --git a/src/common/platform/posix/sdl/i_input.cpp b/src/common/platform/posix/sdl/i_input.cpp
+index 3d4e076..9a4dc57 100644
+--- a/src/common/platform/posix/sdl/i_input.cpp
++++ b/src/common/platform/posix/sdl/i_input.cpp
+@@ -46,6 +46,8 @@
+ #include "version.h"
+ #include "g_weaponwheel.h"
+ 
++void LauncherTouchAim(float x, float y, bool down);	// p_tick.cpp
++
+ bool GUICapture;
+ static bool NativeMouse = true;
+ 
+@@ -394,6 +396,13 @@ void MessagePump (const SDL_Event &sev)
+ 	// the weapon wheel takes taps while it is open
+ 	case SDL_FINGERUP:
+ 		if (WeaponWheel_IsOpen() && !GUICapture) WeaponWheel_Tap(sev.tfinger.x, sev.tfinger.y);
++		else if (!GUICapture) LauncherTouchAim(sev.tfinger.x, sev.tfinger.y, false);
++		break;
++
++	// the outside camera's crosshair follows the finger
++	case SDL_FINGERDOWN:
++	case SDL_FINGERMOTION:
++		if (!WeaponWheel_IsOpen() && !GUICapture) LauncherTouchAim(sev.tfinger.x, sev.tfinger.y, true);
+ 		break;
+ 
+ 	case SDL_MOUSEBUTTONDOWN:
+diff --git a/src/p_tick.cpp b/src/p_tick.cpp
+index f6033e2..68d53b0 100644
+--- a/src/p_tick.cpp
++++ b/src/p_tick.cpp
+@@ -20,6 +20,7 @@
+ #include "p_local.h"
+ #include "v_video.h"
+ #include "g_levellocals.h"
++#include "r_utility.h"
+ #include "p_effect.h"
+ #include "c_console.h"
+ #include "b_bot.h"
+@@ -110,6 +111,22 @@ CVAR(Float, lfx_aim_x, 0.f, CVAR_NOSAVE)		// the crosshair on the screen, -1 lef
+ CVAR(Float, lfx_aim_y, 0.3f, CVAR_NOSAVE)		// -1 bottom to 1 top
+ CVAR(Bool, lfx_aim_on, false, CVAR_NOSAVE)		// a monster is under it
+ 
++CVAR(Int, lfx_aim_touch, 0, CVAR_ARCHIVE)			// 0 the crosshair is where the finger is, 1 dragging moves it
++CVAR(Float, lfx_aim_lift, 0.12f, CVAR_ARCHIVE)		// how far above the finger, in half screen heights
++
++// the finger on the screen, told by i_input.cpp
++static float FingerX, FingerY;
++static bool FingerNew, FingerDown;
++static int FingerQuiet = 1000;	// tics since it was last there
++
++void LauncherTouchAim(float x, float y, bool down)
++{
++	FingerX = x;
++	FingerY = y;
++	FingerDown = down;
++	FingerNew = true;
++}
++
+ static float LauncherFloat(const char* name, float fallback)
+ {
+ 	FBaseCVar* var = FindCVar(name, nullptr);
+@@ -250,8 +267,26 @@ static void P_LauncherControls(player_t* player)
+ 	// degrees of look input to screen widths: 45 degrees go from the middle to the edge
+ 	const double speed = LauncherFloat("lfx_aim_speed", 1.f) * 8. / 65536.;
+ 	DVector2 cursor((double)lfx_aim_x, (double)lfx_aim_y);
+-	cursor.X -= cmd.yaw * speed;
+-	if (cmd.pitch != -32768) cursor.Y += cmd.pitch * speed * (view.tanx / view.tany);
++	if (player == &players[consoleplayer])
++	{
++		if (FingerDown || FingerNew) FingerQuiet = 0;
++		else if (FingerQuiet < 1000) FingerQuiet++;
++	}
++	if (lfx_aim_touch == 0 && player == &players[consoleplayer] && FingerQuiet < 10)
++	{
++		// the crosshair stands where the finger is (the look deltas the same touch makes are not used)
++		if (FingerNew && viewwidth > 0 && viewheight > 0)
++		{
++			cursor.X = (FingerX * screen->GetWidth() - viewwindowx) / viewwidth * 2. - 1.;
++			cursor.Y = 1. - (FingerY * screen->GetHeight() - viewwindowy) / viewheight * 2. + clamp<double>(lfx_aim_lift, 0., 0.6);
++		}
++	}
++	else
++	{
++		cursor.X -= cmd.yaw * speed;
++		if (cmd.pitch != -32768) cursor.Y += cmd.pitch * speed * (view.tanx / view.tany);
++	}
++	FingerNew = false;
+ 	cursor.X = clamp(cursor.X, -0.98, 0.98);
+ 	cursor.Y = clamp(cursor.Y, -0.98, 0.98);
+ 	lfx_aim_x = float(cursor.X);

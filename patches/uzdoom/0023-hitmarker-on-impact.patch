@@ -1,0 +1,256 @@
+diff --git a/src/g_hitfx.cpp b/src/g_hitfx.cpp
+index 60fbad1..098dbeb 100644
+--- a/src/g_hitfx.cpp
++++ b/src/g_hitfx.cpp
+@@ -39,6 +39,8 @@ CVAR(Color, hitmarker_color, 0xffffff, CVAR_ARCHIVE)
+ CVAR(Color, hitmarker_killcolor, 0xff2a2a, CVAR_ARCHIVE)
+ CVAR(Bool, hitmarker_sound, true, CVAR_ARCHIVE)
+ CVAR(Float, hitmarker_volume, 1.f, CVAR_ARCHIVE)
++CVAR(Int, hitmarker_place, 0, CVAR_ARCHIVE)			// 0 where bullets land, 1 crosshair, 2 both
++CVAR(Float, hitmarker_impactsize, 0.6f, CVAR_ARCHIVE)
+ 
+ CVAR(Bool, dmgnum_on, true, CVAR_ARCHIVE)
+ CVAR(Int, dmgnum_anim, 1, CVAR_ARCHIVE)
+@@ -64,7 +66,19 @@ namespace
+ 		float r1, r2;			// -1..1, fixed per number
+ 	};
+ 
++	struct Impact
++	{
++		AActor* target;			// only compared, never read
++		DVector3 pos;
++		bool killed;
++		double born;
++		int tic;
++	};
++
+ 	TArray<Number> Numbers;
++	TArray<Impact> Impacts;
++	AActor* AimTarget = nullptr;
++	DVector3 AimPoint;
+ 	double MarkerTime = -100, SoundTime = -100, KillSoundTime = -100;
+ 	bool MarkerKill = false;
+ 	FLevelLocals* LastLevel = nullptr;
+@@ -82,6 +96,7 @@ namespace
+ 	void Reset()
+ 	{
+ 		Numbers.Clear();
++		Impacts.Clear();
+ 		MarkerTime = -100;
+ 		MarkerKill = false;
+ 	}
+@@ -244,9 +259,9 @@ namespace
+ 	// hit marker
+ 	//------------------------------------------------------------------
+ 
+-	void DrawMarker(double cx, double cy, double unit, double age)
++	void DrawMarker(double cx, double cy, double unit, double age, bool kill, bool ring)
+ 	{
+-		const double duration = clamp<double>(hitmarker_duration, 0.05, 2.0) * (MarkerKill ? 1.6 : 1.0);
++		const double duration = clamp<double>(hitmarker_duration, 0.05, 2.0) * (kill ? 1.6 : 1.0);
+ 		if (age < 0 || age >= duration) return;
+ 		const double t = age / duration;
+ 
+@@ -261,11 +276,11 @@ namespace
+ 		case 4: scale = 1 + 0.25 * sin(age * 45) * (1 - t); break;		// pulse
+ 		default: break;													// still
+ 		}
+-		if (MarkerKill) scale *= 1.25;
++		if (kill) scale *= 1.25;
+ 
+ 		const double r = unit * clamp<double>(hitmarker_size, 0.2, 5.0) * scale;
+ 		const double width = max(1.5, unit * clamp<double>(hitmarker_size, 0.2, 5.0) * 0.14 * clamp<double>(hitmarker_thickness, 0.3, 4.0));
+-		const uint32_t rgb = MarkerKill ? *hitmarker_killcolor : *hitmarker_color;
++		const uint32_t rgb = kill ? *hitmarker_killcolor : *hitmarker_color;
+ 
+ 		// angle 0 is to the right, distances in units of r
+ 		auto at = [&](double angle, double dist)
+@@ -318,7 +333,7 @@ namespace
+ 			for (int i = 0; i < sides; i++) pts.Push(at(i * 2 * M_PI / sides, 0.85));
+ 			Outlined(pts.Data(), pts.Size(), true, width, rgb, alpha);
+ 		}
+-		if (MarkerKill && style != 6)									// kill: an extra ring going out
++		if (kill && ring && style != 6)									// kill: an extra ring going out
+ 		{
+ 			TArray<DVector2> pts;
+ 			for (int i = 0; i < 48; i++) pts.Push(at(i * 2 * M_PI / 48, 0.8 + t));
+@@ -410,7 +425,18 @@ namespace
+ 	}
+ }
+ 
+-void HitFX_Damage(AActor* target, AActor* source, int damage, bool killed)
++void HitFX_SetImpact(AActor* target, const DVector3& pos)
++{
++	AimTarget = target;
++	AimPoint = pos;
++}
++
++void HitFX_ClearImpact()
++{
++	AimTarget = nullptr;
++}
++
++void HitFX_Damage(AActor* target, AActor* inflictor, AActor* source, int damage, bool killed)
+ {
+ 	if (damage <= 0 || !target || !source || !playeringame[consoleplayer]) return;
+ 	AActor* me = players[consoleplayer].mo;
+@@ -432,6 +458,28 @@ void HitFX_Damage(AActor* target, AActor* source, int damage, bool killed)
+ 			MarkerKill = killed;
+ 		}
+ 	}
++	if (hitmarker_on && *hitmarker_place != 1)
++	{
++		// bullets name their spot; a missile is where it touched; anything else marks the middle
++		DVector3 spot = target->Pos().plusZ(target->Height * 0.5);
++		if (AimTarget == target) spot = AimPoint;
++		else if (inflictor && inflictor != source && inflictor != target &&
++			(inflictor->Pos() - spot).Length() < target->radius * 2 + target->Height * 0.5)
++		{
++			spot = inflictor->Pos().plusZ(inflictor->Height * 0.5);
++		}
++		spot.Z = clamp<double>(spot.Z, target->Z(), target->Z() + target->Height);
++		const int now_tic = target->Level->maptime;
++		if (Impacts.Size() >= 64) Impacts.Delete(0);
++		Impacts.Push({ target, spot, killed, now, now_tic });
++		if (killed)
++		{
++			// the other pellets of the killing shot show the kill too
++			for (Impact& hit : Impacts)
++				if (hit.target == target && hit.tic == now_tic) hit.killed = true;
++		}
++	}
++
+ 	if (hitmarker_sound)
+ 	{
+ 		double& last = killed ? KillSoundTime : SoundTime;
+@@ -488,6 +536,41 @@ void HitFX_Draw()
+ 
+ 	if (!hitmarker_on) return;
+ 
++	const int place = *hitmarker_place;
++	const double longest = clamp<double>(hitmarker_duration, 0.05, 2.0) * 1.6;
++	for (unsigned i = 0; i < Impacts.Size(); )
++	{
++		if (now - Impacts[i].born > longest) Impacts.Delete(i);
++		else i++;
++	}
++	if (place != 1 && Impacts.Size() > 0)
++	{
++		// many pellets: smaller markers, and ones that would sit on each other show once
++		const double crowd = max(0.6, 1.0 / sqrt(max(1.0, Impacts.Size() / 3.0)));
++		const double small = unit * clamp<double>(hitmarker_impactsize, 0.2, 2.0) * crowd;
++		const double apart = small * clamp<double>(hitmarker_size, 0.2, 5.0) * 1.3;
++		TArray<DVector2> taken;
++		// kills first, so theirs is the marker that stays
++		for (int pass = 0; pass < 2; pass++)
++		{
++			for (int i = (int)Impacts.Size() - 1; i >= 0; i--)
++			{
++				const Impact& hit = Impacts[i];
++				if (hit.killed != (pass == 0)) continue;
++				DVector2 at;
++				double depth;
++				if (!Project(hit.pos, at, depth)) continue;
++				bool covered = false;
++				for (const DVector2& other : taken)
++					if ((other - at).Length() < apart) { covered = true; break; }
++				if (covered) continue;
++				DrawMarker(at.X, at.Y, small, now - hit.born, hit.killed, taken.Size() == 0);
++				taken.Push(at);
++			}
++		}
++	}
++	if (place == 0) return;
++
+ 	double x = viewwindowx + (0.5 + crosshair_offset_x / 2) * viewwidth;
+ 	double y = viewwindowy + (0.5 - crosshair_offset_y / 2) * viewheight;
+ 
+@@ -502,5 +585,5 @@ void HitFX_Draw()
+ 			y = viewwindowy + viewheight * (0.5 - aimy->GetGenericRep(CVAR_Float).Float * 0.5);
+ 		}
+ 	}
+-	DrawMarker(x, y, unit, now - MarkerTime);
++	DrawMarker(x, y, unit, now - MarkerTime, MarkerKill, true);
+ }
+diff --git a/src/g_hitfx.h b/src/g_hitfx.h
+index 44b85d9..20fbf4e 100644
+--- a/src/g_hitfx.h
++++ b/src/g_hitfx.h
+@@ -1,7 +1,12 @@
+ #pragma once
+ 
++#include "vectors.h"
++
+ class AActor;
+ 
+ // Native hit markers and damage numbers. Visual only: nothing here touches the playsim.
+-void HitFX_Damage(AActor* target, AActor* source, int damage, bool killed);
++// where a bullet is about to strike this target, so the marker can sit on that spot
++void HitFX_SetImpact(AActor* target, const DVector3& pos);
++void HitFX_ClearImpact();
++void HitFX_Damage(AActor* target, AActor* inflictor, AActor* source, int damage, bool killed);
+ void HitFX_Draw();
+diff --git a/src/playsim/p_interaction.cpp b/src/playsim/p_interaction.cpp
+index 3817261..374c5ff 100644
+--- a/src/playsim/p_interaction.cpp
++++ b/src/playsim/p_interaction.cpp
+@@ -1544,7 +1544,7 @@ static int DamageMobj (AActor *target, AActor *inflictor, AActor *source, int da
+ 
+ 			const int realdamage = max(0, damage);
+ 			target->Level->localEventManager->WorldThingDamaged(target, inflictor, source, realdamage, mod, flags, angle);
+-			HitFX_Damage(target, source, realdamage, true);
++			HitFX_Damage(target, inflictor, source, realdamage, true);
+ 			needevent = false;
+ 
+ 			target->CallDie (source, inflictor, flags, MeansOfDeath);
+@@ -1564,7 +1564,7 @@ static int DoDamageMobj(AActor *target, AActor *inflictor, AActor *source, int d
+ 
+ 	if (realdamage > 0 && needevent)
+ 	{
+-		HitFX_Damage(target, source, realdamage, false);
++		HitFX_Damage(target, inflictor, source, realdamage, false);
+ 		// [ZZ] event handlers only need the resultant damage (they can't do anything about it anyway)
+ 		target->Level->localEventManager->WorldThingDamaged(target, inflictor, source, realdamage, mod, flags, angle);
+ 	}
+diff --git a/src/playsim/p_map.cpp b/src/playsim/p_map.cpp
+index e975b43..fb7adef 100644
+--- a/src/playsim/p_map.cpp
++++ b/src/playsim/p_map.cpp
+@@ -52,6 +52,7 @@
+ #include "p_linetracedata.h"
+ #include "p_lnspec.h"
+ #include "p_local.h"
++#include "g_hitfx.h"
+ #include "p_maputl.h"
+ #include "p_spec.h"
+ #include "p_terrain.h"
+@@ -5053,7 +5054,9 @@ AActor *P_LineAttack(AActor *t1, DAngle angle, double distance,
+ 					killTPuff = true;
+ 				}
+ 				
++				HitFX_SetImpact(hitActor, TData.ActorHits[x].HitPos);
+ 				P_DamageMobj(hitActor, tPuff ? tPuff : t1, src, damage, damageType, dmgflags | DMG_USEANGLE, TData.ActorHits[x].HitAngle);
++				HitFX_ClearImpact();
+ 			}
+ 
+ 			if (tPuff) {
+@@ -5288,7 +5291,9 @@ AActor *P_LineAttack(AActor *t1, DAngle angle, double distance,
+ 				}
+ 				auto src = t1;
+ 				if ((flags & LAF_TARGETISSOURCE) && t1 && t1->target) src = t1->target;
++				HitFX_SetImpact(trace.Actor, trace.HitPos);
+ 				newdam = P_DamageMobj(trace.Actor, puff ? puff : t1, src, damage, damageType, dmgflags|DMG_USEANGLE, trace.SrcAngleFromTarget);
++				HitFX_ClearImpact();
+ 				if (actualdamage != NULL)
+ 				{
+ 					*actualdamage = newdam;
+@@ -5967,7 +5972,9 @@ void P_RailAttack(FRailParams *p)
+ 			if (puffDefaults->flags7 & MF7_FOILBUDDHA) dmgFlagPass |= DMG_FOILBUDDHA;
+ 		}
+ 		// [RK] If the attack source is a player, send the DMG_PLAYERATTACK flag.
++		HitFX_SetImpact(hitactor, hitpos);
+ 		int newdam = P_DamageMobj(hitactor, hitpuff ? hitpuff : source, source, p->damage, damagetype, dmgFlagPass | DMG_USEANGLE | (source->player ? DMG_PLAYERATTACK : 0) | DMG_RAILGUN, hitangle);
++		HitFX_ClearImpact();
+ 
+ 		if (bleed)
+ 		{

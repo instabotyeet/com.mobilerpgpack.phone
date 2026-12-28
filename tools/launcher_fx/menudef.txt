@@ -74,17 +74,91 @@ OptionMenu "LauncherEnvMenu"
 	StaticText "Kurangkan bintik berkelip. Tinggi = lembut."
 }
 
+// ---------------- the launcher's own menu, one page per thing ----------------
 AddOptionMenu "OptionsMenu"
 {
-	Submenu "Visual Effects (Launcher)", "LauncherEffectsMenu"
+	Submenu "Launcher Features", "LauncherEffectsMenu"
 }
-
 
 OptionMenu "LauncherEffectsMenu"
 {
-	Title "VISUAL EFFECTS"
+	Title "LAUNCHER FEATURES"
 
-	StaticText "Bodycam", 1
+	StaticText "Aim and combat", 1
+	Submenu "HD crosshair...", "LauncherCrosshairMenu"
+	Submenu "Hitmarker...", "LauncherHitmarkerMenu"
+	Submenu "Damage numbers...", "LauncherDamageMenu"
+	Submenu "Weapon wheel...", "LauncherWheelMenu"
+	Submenu "Wallhack...", "LauncherWallhackMenu"
+	StaticText " "
+	StaticText "Camera", 1
+	Submenu "Top-down / third person...", "LauncherTopMenu"
+	Submenu "Bodycam / fisheye...", "LauncherBodycamMenu"
+	StaticText " "
+	StaticText "Graphics", 1
+	Submenu "PBR reflection...", "LauncherEnvMenu"
+	Submenu "Floor reflections...", "LauncherFloorMenu"
+	Submenu "Item glow...", "LauncherGlowMenu"
+	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
+	StaticText " "
+	StaticText "Screen recording", 1
+	SafeCommand "Hide the game HUD and crosshair", "screenblocks 12; crosshair 0"
+	SafeCommand "Show the game HUD", "screenblocks 10; crosshair 1"
+}
+
+OptionValue "LauncherHitPlace"
+{
+	0, "Where bullets hit"
+	1, "At the crosshair"
+	2, "Both"
+}
+
+OptionMenu "LauncherHitmarkerMenu"
+{
+	Title "Hitmarker"
+	Option "Show hitmarker", "hitmarker_on", "OnOff"
+	Option "Position", "hitmarker_place", "LauncherHitPlace"
+	StaticText "Kat tempat peluru kena, crosshair, atau dua-dua."
+	Option "Shape", "hitmarker_style", "HitFXMarkerStyle"
+	Option "Animation", "hitmarker_anim", "HitFXMarkerAnim"
+	Slider "Size", "hitmarker_size", 0.3, 4.0, 0.1, 1
+	Slider "Size on the monster", "hitmarker_impactsize", 0.2, 1.5, 0.05, 2
+	StaticText "Kecil sikit supaya shotgun tak bertindih."
+	Slider "Thickness", "hitmarker_thickness", 0.3, 3.0, 0.1, 1
+	Slider "Duration (seconds)", "hitmarker_duration", 0.1, 1.0, 0.05, 2
+	ColorPicker "Hit colour", "hitmarker_color"
+	ColorPicker "Kill colour", "hitmarker_killcolor"
+	StaticText " "
+	Option "Hit sounds", "hitmarker_sound", "OnOff"
+	Slider "Sound volume", "hitmarker_volume", 0.0, 1.0, 0.05, 2
+}
+
+OptionMenu "LauncherDamageMenu"
+{
+	Title "Damage numbers"
+	Option "Show damage numbers", "dmgnum_on", "OnOff"
+	Option "Animation", "dmgnum_anim", "HitFXNumberAnim"
+	Slider "Size", "dmgnum_size", 0.4, 4.0, 0.1, 1
+	Slider "Duration (seconds)", "dmgnum_duration", 0.3, 3.0, 0.1, 1
+	ColorPicker "Hit colour", "dmgnum_color"
+	ColorPicker "Kill colour", "dmgnum_killcolor"
+	Option "Running total", "dmgnum_total", "OnOff"
+	StaticText "Satu jumlah terkumpul untuk setiap musuh."
+	Option "Scale with distance", "dmgnum_distscale", "OnOff"
+	Slider "Smallest (far)", "dmgnum_minscale", 0.3, 2.0, 0.1, 1
+	Slider "Biggest (near)", "dmgnum_maxscale", 0.5, 3.0, 0.1, 1
+}
+
+OptionMenu "LauncherWheelMenu"
+{
+	Title "Weapon wheel"
+	Slider "Size", "weaponwheel_size", 0.6, 1.25, 0.05, 2
+	StaticText "Besar roda senjata."
+}
+
+OptionMenu "LauncherBodycamMenu"
+{
+	Title "Bodycam / fisheye"
 	Option "Bodycam lens", "lfx_bodycam", "OnOff"
 	Option "Lens bends the weapon too", "lfx_bodycam_weapon", "OnOff"
 	Slider "Fisheye strength", "lfx_fisheye", 0.0, 1.5, 0.05, 2
@@ -92,19 +166,19 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Colour fringing", "lfx_chroma", 0.0, 0.05, 0.002, 3
 	Slider "Dark corners", "lfx_vignette", 0.0, 1.0, 0.05, 2
 	Slider "Film grain", "lfx_grain", 0.0, 0.25, 0.01, 2
-	StaticText " "
-	Submenu "Top-down / third person camera...", "LauncherTopMenu"
-	Submenu "Wallhack...", "LauncherWallhackMenu"
-	Submenu "PBR reflection...", "LauncherEnvMenu"
-	StaticText " "
-	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
-	StaticText " "
-	StaticText "Floor reflections", 1
+}
+
+OptionMenu "LauncherFloorMenu"
+{
+	Title "Floor reflections"
 	Option "Reflective floors", "lfx_refl", "OnOff"
 	Slider "Strength", "lfx_refl_strength", 0.05, 1.0, 0.05, 2
 	Slider "Range", "lfx_refl_range", 128.0, 2048.0, 64.0, 0
-	StaticText " "
-	StaticText "Item glow", 1
+}
+
+OptionMenu "LauncherGlowMenu"
+{
+	Title "Item glow"
 	Option "Glowing items", "lfx_glow", "OnOff"
 	Slider "Glow strength", "lfx_glow_strength", 0.1, 1.0, 0.05, 2
 	Slider "Halo size", "lfx_glow_size", 0.2, 3.0, 0.1, 1
@@ -112,10 +186,55 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Pulse speed", "lfx_glow_speed", 0.1, 3.0, 0.1, 1
 	Slider "Item grows and shrinks", "lfx_glow_breathe", 0.0, 0.4, 0.02, 2
 	Slider "Range", "lfx_glow_range", 128.0, 2048.0, 64.0, 0
+}
+
+OptionValue "LauncherAimTouch"
+{
+	0, "Under my finger"
+	1, "Drag to move"
+}
+
+OptionMenu "LauncherTopMenu"
+{
+	Title "Top-down camera"
+	Option "Outside camera", "lfx_cam", "OnOff"
+	SafeCommand "Preset: top down", "lfx_cam true; r_dithertransparency false; lfx_cam_follow false; lfx_cam_pitch 70; lfx_cam_yaw 90; lfx_cam_distance 420; gl_billboard_mode 1"
+	SafeCommand "Preset: angled", "lfx_cam true; r_dithertransparency false; lfx_cam_follow false; lfx_cam_pitch 45; lfx_cam_yaw 90; lfx_cam_distance 260; gl_billboard_mode 0"
 	StaticText " "
-	Submenu "HD crosshair...", "LauncherCrosshairMenu"
+	Slider "Tilt (looking down)", "lfx_cam_pitch", 20.0, 85.0, 5.0, 0
+	StaticText "Tinggi sudut kamera."
+	Slider "Distance", "lfx_cam_distance", 100.0, 1200.0, 20.0, 0
+	StaticText "Jarak kamera dari player."
+	Slider "Direction", "lfx_cam_yaw", 0.0, 345.0, 15.0, 0
+	Slider "Camera height", "lfx_cam_height", -64.0, 256.0, 8.0, 0
+	Slider "Camera looks ahead to the aim", "lfx_cam_lead", 0.0, 1.0, 0.05, 2
+	Slider "Camera smoothing", "lfx_cam_smooth", 0.0, 0.9, 0.05, 2
+	Option "Turn with the player", "lfx_cam_follow", "OnOff"
+	Option "Stick follows the screen", "lfx_cam_screenmove", "OnOff"
+	Option "Sprites face the camera", "gl_billboard_mode", "OnOff"
 	StaticText " "
-	StaticText "Screen recording", 1
-	SafeCommand "Hide the game HUD and crosshair", "screenblocks 12; crosshair 0"
-	SafeCommand "Show the game HUD", "screenblocks 10; crosshair 1"
+	StaticText "Crosshair", 1
+	StaticText "Drag to move it anywhere on the screen."
+	Option "Crosshair", "lfx_aim", "OnOff"
+	Option "Touch", "lfx_aim_touch", "LauncherAimTouch"
+	StaticText "Crosshair ikut jari, atau drag untuk gerakkan."
+	Slider "Height above the finger", "lfx_aim_lift", 0.0, 0.5, 0.02, 2
+	Slider "Drag speed", "lfx_aim_speed", 0.2, 4.0, 0.1, 1
+	Slider "Crosshair size here", "lfx_aim_size", 1.0, 4.0, 0.1, 1
+	Option "Aim line from the player", "lfx_aim_line", "OnOff"
+	Submenu "Crosshair shape and size...", "LauncherCrosshairMenu"
+	Option "Auto aim at enemies", "lfx_autoaim", "OnOff"
+	Slider "Auto aim angle", "lfx_autoaim_angle", 2.0, 30.0, 1.0, 0
+	Slider "Auto aim range", "lfx_autoaim_range", 128.0, 2048.0, 64.0, 0
+	StaticText " "
+	StaticText "Walls", 1
+	Option "See-through in front of player", "lfx_ghost", "OnOff"
+	StaticText "Dinding, pintu, tiang yang halang jadi lut sinar."
+	Slider "How solid they stay", "lfx_ghost_alpha", 0.0, 0.8, 0.05, 2
+	StaticText "0 = hilang terus, tinggi = lebih jelas."
+	Slider "Size of the see-through circle", "lfx_ghost_radius", 32.0, 320.0, 8.0, 0
+	Option "Hide ceilings", "lfx_cutaway", "OnOff"
+	Option "Also cut all walls low", "lfx_cut_walls", "OnOff"
+	StaticText "Potong semua dinding (pintu pun hilang)."
+	Slider "Wall height left standing (0 = none)", "lfx_cut_height", 0.0, 160.0, 8.0, 0
 }

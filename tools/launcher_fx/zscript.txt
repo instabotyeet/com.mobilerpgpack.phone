@@ -29,6 +29,7 @@ class LauncherEffectsHandler : StaticEventHandler
 		PPShader.SetEnabled("LauncherBodycam", lens && whole);
 		PPShader.SetEnabled("LauncherBodycamWorld", lens && !whole);
 		DrawHidden(e);
+		DrawAimLine(e);
 		DrawCrosshair(e.FracTic);
 	}
 
@@ -61,6 +62,8 @@ class LauncherEffectsHandler : StaticEventHandler
 			cy -= CVar.FindCVar("lfx_aim_y").GetFloat() * h * 0.5;
 		}
 		double unit = Screen.GetHeight() / 1080.0 * CVar.FindCVar("lfx_xh_size").GetFloat();
+		// seen from far away it has to be bigger to be found
+		if (outside) unit *= CVar.FindCVar("lfx_aim_size").GetFloat();
 		double alpha = CVar.FindCVar("lfx_xh_alpha").GetFloat();
 		double open = lastSpread + (spread - lastSpread) * frac;
 
@@ -93,6 +96,48 @@ class LauncherEffectsHandler : StaticEventHandler
 		{
 			double ring = (CVar.FindCVar("lfx_xh_gap").GetFloat() * 2 + 26 + open * 2) * unit;
 			Piece("xh_ring", cx, cy, ring, ring, shade, alpha);
+		}
+	}
+
+	// a dotted line from the player to the crosshair, so both are found at a glance
+	private ui void DrawAimLine(RenderEvent e)
+	{
+		if (automapactive || !CVar.FindCVar("lfx_aim_line").GetBool() || !CVar.FindCVar("lfx_aim").GetBool()) return;
+		PlayerInfo p = players[consoleplayer];
+		if (!p.mo || p.mo.health <= 0 || !(p.camera is "LauncherCamera") || CVar.FindCVar("lfx_cam_follow").GetBool()) return;
+
+		int x, y, w, h;
+		[x, y, w, h] = Screen.GetViewWindow();
+		double aspect = double(Screen.GetWidth()) / max(1, Screen.GetHeight());
+		double half = tan(clamp(p.FOV, 10.0, 170.0) * 0.5);
+		double tany = aspect >= 4.0 / 3.0 ? half * 0.75 : half / aspect;
+		double tanx = tany * aspect;
+		double stretch = level.pixelstretch > 0 ? level.pixelstretch : 1.2;
+		double flat = cos(e.ViewPitch), down = sin(e.ViewPitch) * stretch;
+		double length = sqrt(flat * flat + down * down);
+		double c = flat / length, d = down / length;
+		double yc = cos(e.ViewAngle), ys = sin(e.ViewAngle);
+
+		Vector3 at = p.mo.prev + (p.mo.pos - p.mo.prev) * e.FracTic;
+		Vector3 to = level.Vec3Diff(e.ViewPos, at + (0, 0, p.mo.height * 0.5 + 8));
+		to.z *= stretch;
+		double depth = to dot (yc * c, ys * c, -d);
+		if (depth < 8) return;
+		double px = x + w * 0.5 * (1.0 + (to dot (ys, -yc, 0)) / depth / tanx);
+		double py = y + h * 0.5 * (1.0 - (to dot (yc * d, ys * d, c)) / depth / tany);
+		double cx = x + w * 0.5 * (1.0 + CVar.FindCVar("lfx_aim_x").GetFloat());
+		double cy = y + h * 0.5 * (1.0 - CVar.FindCVar("lfx_aim_y").GetFloat());
+
+		TextureID pip = TexMan.CheckForTexture("graphics/lfx/xh_dot.png", TexMan.Type_Any);
+		if (!pip.IsValid()) return;
+		double unit = Screen.GetHeight() / 1080.0;
+		double span = sqrt((cx - px) * (cx - px) + (cy - py) * (cy - py));
+		Color shade = CVar.FindCVar("lfx_aim_on").GetBool() ? Color(255, 255, 48, 48) : Color(255, 255, 255, 255);
+		for (double t = 40 * unit; t < span - 30 * unit; t += 26 * unit)
+		{
+			double f = t / span;
+			Screen.DrawTexture(pip, false, px + (cx - px) * f, py + (cy - py) * f, DTA_DestWidthF, 8 * unit,
+				DTA_DestHeightF, 8 * unit, DTA_CenterOffset, true, DTA_Color, shade, DTA_Alpha, 0.6);
 		}
 	}
 
