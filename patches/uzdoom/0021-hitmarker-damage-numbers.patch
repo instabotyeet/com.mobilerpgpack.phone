@@ -1,0 +1,1192 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 499935c..dca4afe 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -883,6 +883,7 @@ set (PCH_SOURCES
+ 	g_cvars.cpp
+ 	g_dumpinfo.cpp
+ 	g_game.cpp
++	g_hitfx.cpp
+ 	g_hub.cpp
+ 	g_level.cpp
+ 	gameconfigfile.cpp
+diff --git a/src/common/2d/v_2ddrawer.cpp b/src/common/2d/v_2ddrawer.cpp
+index 1da32db..2bebfad 100644
+--- a/src/common/2d/v_2ddrawer.cpp
++++ b/src/common/2d/v_2ddrawer.cpp
+@@ -1061,6 +1061,33 @@ void F2DDrawer::AddLine(const DVector2& v1, const DVector2& v2, const IntRect* c
+ 	AddCommand(&dg);
+ }
+ 
++//==========================================================================
++//
++// Untextured triangles with a colour (and alpha) per vertex
++//
++//==========================================================================
++
++void F2DDrawer::AddColorTriangles(const TwoDVertex *vt, int vtcount, const int *ind, int idxcount)
++{
++	if (vtcount <= 0 || idxcount <= 0) return;
++
++	RenderCommand dg;
++	dg.mType = DrawTypeTriangles;
++	dg.mRenderStyle = LegacyRenderStyles[STYLE_Translucent];
++	dg.mVertCount = vtcount;
++	dg.mVertIndex = (int)mVertices.Reserve(vtcount);
++	for (int i = 0; i < vtcount; i++) mVertices[dg.mVertIndex + i] = vt[i];
++	dg.mIndexIndex = mIndices.Size();
++	dg.mIndexCount = idxcount;
++	mIndices.Reserve(idxcount);
++	for (int i = 0; i < idxcount; i++) mIndices[dg.mIndexIndex + i] = dg.mVertIndex + ind[i];
++	dg.useTransform = true;
++	dg.transform = this->transform;
++	dg.transform.Cells[0][2] += offset.X;
++	dg.transform.Cells[1][2] += offset.Y;
++	AddCommand(&dg);
++}
++
+ //==========================================================================
+ //
+ //
+diff --git a/src/common/2d/v_2ddrawer.h b/src/common/2d/v_2ddrawer.h
+index 09baed9..5df56be 100644
+--- a/src/common/2d/v_2ddrawer.h
++++ b/src/common/2d/v_2ddrawer.h
+@@ -237,6 +237,7 @@ public:
+ 	float GetClassicFlatScalarHeight();
+ 	void AddTexture(FGameTexture* img, DrawParms& parms);
+ 	void AddShape(FGameTexture *img, DShape2D *shape, DrawParms &parms);
++	void AddColorTriangles(const TwoDVertex *vt, int vtcount, const int *ind, int idxcount);
+ 	void AddPoly(FGameTexture *texture, FVector2 *points, int npoints,
+ 		double originx, double originy, double scalex, double scaley,
+ 		DAngle rotation, const FColormap &colormap, double alpha, double lightlevel, uint32_t *indices, size_t indexcount);
+diff --git a/src/d_main.cpp b/src/d_main.cpp
+index fa53918..b1e56eb 100644
+--- a/src/d_main.cpp
++++ b/src/d_main.cpp
+@@ -93,6 +93,7 @@
+ #include "md5.h"
+ #include "menu.h"
+ #include "p_local.h"
++#include "g_hitfx.h"
+ #include "p_setup.h"
+ #include "po_man.h"
+ #include "printf.h"
+@@ -1504,6 +1505,7 @@ void D_Display ()
+ 				StatusBar->CallDraw (HUD_StatusBar, vp.TicFrac);
+ 				StatusBar->DrawTopStuff (HUD_StatusBar);
+ 			}
++			HitFX_Draw();
+ 			//stb.Unclock();
+ 			//Printf("Stbar = %f\n", stb.TimeMS());
+ 		}
+diff --git a/src/g_hitfx.cpp b/src/g_hitfx.cpp
+new file mode 100644
+index 0000000..60fbad1
+--- /dev/null
++++ b/src/g_hitfx.cpp
+@@ -0,0 +1,506 @@
++/*
++** g_hitfx.cpp
++** Native hit markers and damage numbers.
++**
++** Everything is drawn as anti-aliased triangles, so it stays sharp at any size.
++** Visual only: it reads the playsim, never writes to it, and uses its own random numbers.
++**
++** This program is free software: you can redistribute it and/or modify
++** it under the terms of the GNU General Public License as published by
++** the Free Software Foundation, either version 3 of the License, or
++** (at your option) any later version.
++*/
++
++#include <math.h>
++#include "g_hitfx.h"
++#include "actor.h"
++#include "c_cvars.h"
++#include "d_player.h"
++#include "doomstat.h"
++#include "g_levellocals.h"
++#include "i_time.h"
++#include "r_utility.h"
++#include "r_data/r_translate.h"
++#include "s_sound.h"
++#include "v_2ddrawer.h"
++#include "v_draw.h"
++#include "v_video.h"
++
++EXTERN_CVAR(Float, crosshair_offset_x)
++EXTERN_CVAR(Float, crosshair_offset_y)
++
++CVAR(Bool, hitmarker_on, true, CVAR_ARCHIVE)
++CVAR(Int, hitmarker_style, 0, CVAR_ARCHIVE)
++CVAR(Int, hitmarker_anim, 0, CVAR_ARCHIVE)
++CVAR(Float, hitmarker_size, 1.f, CVAR_ARCHIVE)
++CVAR(Float, hitmarker_thickness, 1.f, CVAR_ARCHIVE)
++CVAR(Float, hitmarker_duration, 0.25f, CVAR_ARCHIVE)
++CVAR(Color, hitmarker_color, 0xffffff, CVAR_ARCHIVE)
++CVAR(Color, hitmarker_killcolor, 0xff2a2a, CVAR_ARCHIVE)
++CVAR(Bool, hitmarker_sound, true, CVAR_ARCHIVE)
++CVAR(Float, hitmarker_volume, 1.f, CVAR_ARCHIVE)
++
++CVAR(Bool, dmgnum_on, true, CVAR_ARCHIVE)
++CVAR(Int, dmgnum_anim, 1, CVAR_ARCHIVE)
++CVAR(Float, dmgnum_size, 1.f, CVAR_ARCHIVE)
++CVAR(Float, dmgnum_duration, 0.9f, CVAR_ARCHIVE)
++CVAR(Color, dmgnum_color, 0xffffff, CVAR_ARCHIVE)
++CVAR(Color, dmgnum_killcolor, 0xffc020, CVAR_ARCHIVE)
++CVAR(Bool, dmgnum_total, false, CVAR_ARCHIVE)		// one running total per monster
++CVAR(Bool, dmgnum_distscale, true, CVAR_ARCHIVE)
++CVAR(Float, dmgnum_minscale, 0.7f, CVAR_ARCHIVE)
++CVAR(Float, dmgnum_maxscale, 1.5f, CVAR_ARCHIVE)
++
++namespace
++{
++	struct Number
++	{
++		AActor* target;			// only compared, never read
++		DVector3 pos;
++		int damage;
++		bool killed;
++		double born, hit;		// seconds; hit is the latest merged damage
++		int tic;
++		float r1, r2;			// -1..1, fixed per number
++	};
++
++	TArray<Number> Numbers;
++	double MarkerTime = -100, SoundTime = -100, KillSoundTime = -100;
++	bool MarkerKill = false;
++	FLevelLocals* LastLevel = nullptr;
++	int LastMapTime = 0;
++	uint32_t Seed = 0x2545F491;
++
++	double Now() { return I_msTime() / 1000.0; }
++
++	float Random()
++	{
++		Seed ^= Seed << 13; Seed ^= Seed >> 17; Seed ^= Seed << 5;
++		return (Seed & 0xffff) / 32767.5f - 1.f;
++	}
++
++	void Reset()
++	{
++		Numbers.Clear();
++		MarkerTime = -100;
++		MarkerKill = false;
++	}
++
++	//------------------------------------------------------------------
++	// drawing
++	//------------------------------------------------------------------
++
++	PalEntry WithAlpha(uint32_t rgb, double alpha)
++	{
++		PalEntry p(rgb);
++		p.a = (uint8_t)clamp(alpha * 255.0, 0.0, 255.0);
++		return p;
++	}
++
++	// A line through several points with mitred joints and a one pixel soft edge.
++	void Stroke(const DVector2* in, int count, bool closed, double width, uint32_t rgb, double alpha)
++	{
++		TArray<DVector2> pts;
++		for (int i = 0; i < count; i++)
++		{
++			if (pts.Size() == 0 || (in[i] - pts.Last()).Length() > 0.01) pts.Push(in[i]);
++		}
++		if (closed && pts.Size() > 2 && (pts[0] - pts.Last()).Length() <= 0.01) pts.Pop();
++		const int n = pts.Size();
++		if (n < 2 || alpha <= 0) return;
++
++		const double half = max(width * 0.5, 0.5);
++		const PalEntry solid = WithAlpha(rgb, alpha), clear = WithAlpha(rgb, 0);
++		const double offsets[4] = { half + 0.75, max(half - 0.5, 0.0), -max(half - 0.5, 0.0), -(half + 0.75) };
++		const PalEntry colors[4] = { clear, solid, solid, clear };
++
++		TArray<F2DDrawer::TwoDVertex> verts;
++		TArray<int> index;
++		for (int i = 0; i < n; i++)
++		{
++			const bool first = !closed && i == 0, last = !closed && i == n - 1;
++			DVector2 in_dir = first ? pts[1] - pts[0] : pts[i] - pts[(i + n - 1) % n];
++			DVector2 out_dir = last ? pts[i] - pts[i - 1] : pts[(i + 1) % n] - pts[i];
++			in_dir.MakeUnit();
++			out_dir.MakeUnit();
++			const DVector2 n1(-in_dir.Y, in_dir.X), n2(-out_dir.Y, out_dir.X);
++			DVector2 miter = n1 + n2;
++			if (miter.Length() < 0.01) miter = n1;
++			miter.MakeUnit();
++			const double length = 1.0 / max(miter | n1, 0.45);
++
++			DVector2 at = pts[i];
++			if (first) at -= out_dir * half * 0.6;	// square-ish caps
++			if (last) at += in_dir * half * 0.6;
++
++			for (int k = 0; k < 4; k++)
++			{
++				const DVector2 p = at + miter * (offsets[k] * length);
++				F2DDrawer::TwoDVertex v;
++				v.Set(p.X, p.Y, 0, 0, 0, colors[k]);
++				verts.Push(v);
++			}
++		}
++		const int segments = closed ? n : n - 1;
++		for (int s = 0; s < segments; s++)
++		{
++			const int a = s * 4, b = ((s + 1) % n) * 4;
++			for (int k = 0; k < 3; k++)
++			{
++				const int quad[6] = { a + k, b + k, b + k + 1, a + k, b + k + 1, a + k + 1 };
++				for (int q : quad) index.Push(q);
++			}
++		}
++		twod->AddColorTriangles(verts.Data(), verts.Size(), index.Data(), index.Size());
++	}
++
++	// dark rim first, then the colour
++	void Outlined(const DVector2* pts, int count, bool closed, double width, uint32_t rgb, double alpha)
++	{
++		Stroke(pts, count, closed, width + max(2.0, width * 0.7), 0x000000, alpha * 0.7);
++		Stroke(pts, count, closed, width, rgb, alpha);
++	}
++
++	//------------------------------------------------------------------
++	// digits, in a box 0.6 wide and 1 high
++	//------------------------------------------------------------------
++
++	struct Path { TArray<DVector2> pts; bool closed = false; };
++
++	void Arc(Path& path, double cx, double cy, double rx, double ry, double from, double to)
++	{
++		const int steps = max(3, int(fabs(to - from) / 15));
++		for (int i = 0; i <= steps; i++)
++		{
++			const double a = (from + (to - from) * i / steps) * M_PI / 180;
++			path.pts.Push(DVector2(cx + rx * cos(a), cy + ry * sin(a)));	// y points down
++		}
++	}
++
++	void Line(Path& path, double x, double y) { path.pts.Push(DVector2(x, y)); }
++
++	const TArray<Path>& Digit(int d)
++	{
++		static TArray<Path> glyphs[10];
++		static bool built = false;
++		if (!built)
++		{
++			built = true;
++			auto add = [&](int digit) -> Path& { glyphs[digit].Push(Path()); return glyphs[digit].Last(); };
++
++			{ Path& p = add(0); Arc(p, .3, .3, .27, .3, 180, 360); Arc(p, .3, .7, .27, .3, 0, 180); p.closed = true; }
++			{ Path& p = add(1); Line(p, .12, .2); Line(p, .36, 0); Line(p, .36, 1); }
++			{ Path& p = add(2); Arc(p, .3, .27, .27, .27, 180, 390); Line(p, .04, 1); Line(p, .58, 1); }
++			{ Path& p = add(3); Arc(p, .29, .25, .26, .25, 200, 450); Arc(p, .29, .75, .28, .25, 270, 520); }
++			{ Path& p = add(4); Line(p, .44, 1); Line(p, .44, 0); Line(p, .02, .7); Line(p, .6, .7); }
++			{ Path& p = add(5); Line(p, .54, 0); Line(p, .09, 0); Line(p, .06, .47); Arc(p, .29, .68, .29, .32, 225, 505); }
++			{ Path& p = add(6); Line(p, .48, .02); Line(p, .2, .27); Line(p, .05, .54); Arc(p, .3, .71, .27, .29, 180, 540); }
++			{ Path& p = add(7); Line(p, .03, 0); Line(p, .58, 0); Line(p, .22, 1); }
++			{ Path& p = add(8); Arc(p, .3, .25, .23, .25, 0, 360); p.closed = true; }
++			{ Path& p = add(8); Arc(p, .3, .74, .28, .26, 0, 360); p.closed = true; }
++			{ Path& p = add(9); Arc(p, .3, .29, .27, .29, 0, 360); Line(p, .55, .46); Line(p, .4, .73); Line(p, .12, .98); }
++		}
++		return glyphs[d];
++	}
++
++	// centred on (x, y); stagger > 0 pops the digits in one after another
++	void DrawNumber(int value, double x, double y, double height, uint32_t rgb, double alpha, double age, bool stagger)
++	{
++		int digits[10], count = 0;
++		value = max(value, 0);
++		do { digits[count++] = value % 10; value /= 10; } while (value > 0 && count < 10);
++
++		const double advance = height * 0.82;
++		const double left = x - (advance * (count - 1) + height * 0.6) / 2;
++		const double width = height * 0.14;
++
++		for (int i = 0; i < count; i++)
++		{
++			double grow = 1;
++			if (stagger)
++			{
++				const double t = (age - i * 0.06) / 0.1;
++				if (t <= 0) continue;
++				grow = t < 1 ? 1.6 - 0.6 * t : 1;
++			}
++			const DVector2 centre(left + advance * i + height * 0.3, y);
++			const TArray<Path>& glyph = Digit(digits[count - 1 - i]);
++			// all the rims before all the colour, so the two rings of an 8 join cleanly
++			for (int pass = 0; pass < 2; pass++)
++			{
++				for (const Path& path : glyph)
++				{
++					TArray<DVector2> pts;
++					for (const DVector2& p : path.pts)
++						pts.Push(centre + DVector2((p.X - .3) * height * grow, (p.Y - .5) * height * grow));
++					if (pass == 0) Stroke(pts.Data(), pts.Size(), path.closed, width + max(2.0, width * 0.8), 0x000000, alpha * 0.75);
++					else Stroke(pts.Data(), pts.Size(), path.closed, width, rgb, alpha);
++				}
++			}
++		}
++	}
++
++	//------------------------------------------------------------------
++	// hit marker
++	//------------------------------------------------------------------
++
++	void DrawMarker(double cx, double cy, double unit, double age)
++	{
++		const double duration = clamp<double>(hitmarker_duration, 0.05, 2.0) * (MarkerKill ? 1.6 : 1.0);
++		if (age < 0 || age >= duration) return;
++		const double t = age / duration;
++
++		double scale = 1, turn = 0, alpha = t < 0.6 ? 1.0 : (1.0 - t) / 0.4;
++		const double quick = min(age / 0.08, 1.0);
++		switch (*hitmarker_anim)
++		{
++		case 0: scale = 1.45 - 0.45 * quick; break;						// pop
++		case 1: scale = 0.6 + 0.4 * quick; break;						// grow
++		case 2: scale = 0.85 + 0.7 * t; alpha = 1 - t; break;			// burst outwards
++		case 3: turn = (1 - quick) * M_PI / 4; scale = 1.3 - 0.3 * quick; break;	// twist
++		case 4: scale = 1 + 0.25 * sin(age * 45) * (1 - t); break;		// pulse
++		default: break;													// still
++		}
++		if (MarkerKill) scale *= 1.25;
++
++		const double r = unit * clamp<double>(hitmarker_size, 0.2, 5.0) * scale;
++		const double width = max(1.5, unit * clamp<double>(hitmarker_size, 0.2, 5.0) * 0.14 * clamp<double>(hitmarker_thickness, 0.3, 4.0));
++		const uint32_t rgb = MarkerKill ? *hitmarker_killcolor : *hitmarker_color;
++
++		// angle 0 is to the right, distances in units of r
++		auto at = [&](double angle, double dist)
++		{
++			return DVector2(cx + cos(angle + turn) * dist * r, cy + sin(angle + turn) * dist * r);
++		};
++		auto line = [&](DVector2 a, DVector2 b)
++		{
++			const DVector2 pts[2] = { a, b };
++			Outlined(pts, 2, false, width, rgb, alpha);
++		};
++
++		const int style = *hitmarker_style;
++		for (int i = 0; i < 4; i++)
++		{
++			const double diag = M_PI / 4 + i * M_PI / 2, axis = i * M_PI / 2;
++			switch (style)
++			{
++			default:
++			case 0: line(at(diag, 0.45), at(diag, 1.0)); break;			// classic X
++			case 1: line(at(axis, 0.4), at(axis, 1.0)); break;			// plus
++			case 2:														// chevrons pointing in
++			{
++				const DVector2 pts[3] = { at(diag - 0.4, 0.95), at(diag, 0.55), at(diag + 0.4, 0.95) };
++				Outlined(pts, 3, false, width, rgb, alpha);
++				break;
++			}
++			case 3:														// brackets
++			{
++				const DVector2 pts[3] = { at(diag - 0.42, 0.82), at(diag, 1.05), at(diag + 0.42, 0.82) };
++				Outlined(pts, 3, false, width, rgb, alpha);
++				break;
++			}
++			case 4:														// eight ticks
++				line(at(diag, 0.5), at(diag, 1.0));
++				line(at(axis, 0.65), at(axis, 0.9));
++				break;
++			case 5:														// needles
++			{
++				const DVector2 pts[3] = { at(diag, 0.4), at(diag - 0.14, 1.1), at(diag + 0.14, 1.1) };
++				Outlined(pts, 3, true, width * 0.7, rgb, alpha);
++				break;
++			}
++			}
++		}
++		if (style == 6 || style == 7)									// ring, diamond
++		{
++			TArray<DVector2> pts;
++			const int sides = style == 6 ? 48 : 4;
++			for (int i = 0; i < sides; i++) pts.Push(at(i * 2 * M_PI / sides, 0.85));
++			Outlined(pts.Data(), pts.Size(), true, width, rgb, alpha);
++		}
++		if (MarkerKill && style != 6)									// kill: an extra ring going out
++		{
++			TArray<DVector2> pts;
++			for (int i = 0; i < 48; i++) pts.Push(at(i * 2 * M_PI / 48, 0.8 + t));
++			Stroke(pts.Data(), pts.Size(), true, width * 0.6, rgb, (1 - t) * 0.7);
++		}
++	}
++
++	// the same view the world was drawn with
++	bool Project(const DVector3& where, DVector2& out, double& depth)
++	{
++		const double stretch = primaryLevel->info && primaryLevel->info->pixelstretch > 0 ? primaryLevel->info->pixelstretch : 1.2;
++		const DRotator& angles = r_viewpoint.Angles;
++		const double flat = angles.Pitch.Cos(), down = angles.Pitch.Sin() * stretch;
++		const double length = sqrt(flat * flat + down * down);
++		const double c = flat / length, d = down / length;
++		const double yc = angles.Yaw.Cos(), ys = angles.Yaw.Sin();
++		const DVector3 forward(yc * c, ys * c, -d), right(ys, -yc, 0), up(yc * d, ys * d, c);
++
++		DVector3 to = where - r_viewpoint.Pos;
++		to.Z *= stretch;
++		depth = to | forward;
++		if (depth < 8) return false;
++
++		const double aspect = r_viewwindow.WidescreenRatio > 0 ? r_viewwindow.WidescreenRatio : 4. / 3.;
++		const double half = tan(clamp<double>(r_viewpoint.FieldOfView.Degrees(), 5., 170.) * M_PI / 360.);
++		double tanx, tany;
++		if (aspect >= 4. / 3.) { tany = half * 0.75; tanx = tany * aspect; }
++		else { tanx = half; tany = half / aspect; }
++
++		out.X = viewwindowx + viewwidth * (0.5 + (to | right) / depth / tanx * 0.5);
++		out.Y = viewwindowy + viewheight * (0.5 - (to | up) / depth / tany * 0.5);
++		return true;
++	}
++
++	void DrawDamage(const Number& num, double unit, double now)
++	{
++		const double duration = clamp<double>(dmgnum_duration, 0.2, 4.0);
++		const double age = now - num.hit;
++		if (age < 0 || age >= duration) return;
++		const double t = age / duration;
++
++		DVector2 screenpos;
++		double depth;
++		if (!Project(num.pos, screenpos, depth)) return;
++
++		double scale = 1, dx = 0, dy = 0;				// dx, dy in units of the digit height
++		double alpha = t < 0.65 ? 1.0 : (1.0 - t) / 0.35;
++		const double quick = min(age / 0.12, 1.0);
++		bool stagger = false;
++
++		switch (*dmgnum_anim)
++		{
++		case 0: dy = -2.0 * t; break;													// float up
++		case 1: scale = age < 0.08 ? 0.5 + 13 * age : max(1.0, 1.54 - (age - 0.08) * 6); dy = -0.8 * t; break;	// pop
++		case 2: dx = num.r1 * 2.2 * t; dy = -5 * t + 6 * t * t; break;					// arc
++		case 3: dx = num.r1 * 3.5 * t; dy = -(5.5 + num.r2 * 1.5) * t + 7 * t * t; scale = 1 - 0.3 * t; break;	// fountain
++		case 4: scale = 3.2 - 2.2 * quick; alpha *= quick; break;						// slam
++		case 5: dx = sin(age * 70) * 0.35 * max(0.0, 1 - t * 2); dy = -0.6 * t; break;	// shake
++		case 6: dx = num.r1 * 2.5 * sqrt(t); dy = -(1.2 + fabs(num.r2)) * sqrt(t); break;	// scatter
++		case 7:																			// drop and bounce
++		{
++			const double fall = min(t / 0.45, 1.0);
++			dy = -2.5 * (1 - fall * fall);
++			if (t > 0.45 && t < 0.75) dy = -0.8 * sin((t - 0.45) / 0.3 * M_PI);
++			break;
++		}
++		case 8: dx = cos(t * 9 + num.r1 * 3) * 1.4 * t; dy = -2.0 * t + sin(t * 9 + num.r1 * 3) * 0.6 * t; break;	// spiral
++		case 9: dx = sin(t * 11 + num.r2 * 3) * 0.6; dy = -2.6 * t; break;				// wave
++		case 10: scale = 0.7 + 1.3 * t; alpha = 1 - t; break;							// zoom out
++		case 11: stagger = true; dy = -0.7 * t; break;									// digit by digit
++		case 12: dx = (num.r1 < 0 ? -1 : 1) * 3.0 * t * t; dy = -1.0 * sin(t * M_PI); break;	// side swipe
++		case 13: scale = 1 + 0.6 * (1 - quick) * fabs(sin(age * 50)); dy = -1.0 * t; break;	// jelly
++		default: break;
++		}
++
++		double distance = 1;
++		if (dmgnum_distscale)
++		{
++			const double low = clamp<double>(dmgnum_minscale, 0.2, 3.0);
++			distance = clamp(384.0 / depth, low, max(low, clamp<double>(dmgnum_maxscale, 0.2, 4.0)));
++		}
++		const double base = unit * 1.1 * clamp<double>(dmgnum_size, 0.3, 5.0) * distance;
++		const double height = base * scale * (num.killed ? 1.3 : 1.0);
++		const uint32_t rgb = num.killed ? *dmgnum_killcolor : *dmgnum_color;
++
++		// numbers that start together are nudged apart
++		DrawNumber(num.damage, screenpos.X + (dx + num.r1 * 0.5) * base,
++			screenpos.Y + (dy + num.r2 * 0.35) * base, height, rgb, alpha, age, stagger);
++	}
++}
++
++void HitFX_Damage(AActor* target, AActor* source, int damage, bool killed)
++{
++	if (damage <= 0 || !target || !source || !playeringame[consoleplayer]) return;
++	AActor* me = players[consoleplayer].mo;
++	if (!me || source != me || target == me) return;
++	if (!(target->flags3 & MF3_ISMONSTER) && !target->player) return;
++
++	if (target->Level != LastLevel || target->Level->maptime < LastMapTime) Reset();
++	LastLevel = target->Level;
++	LastMapTime = target->Level->maptime;
++
++	const double now = Now();
++
++	if (hitmarker_on)
++	{
++		// a kill stays on screen even if more pellets land in the same moment
++		if (!(MarkerKill && !killed && now - MarkerTime < 0.15))
++		{
++			MarkerTime = now;
++			MarkerKill = killed;
++		}
++	}
++	if (hitmarker_sound)
++	{
++		double& last = killed ? KillSoundTime : SoundTime;
++		if (now - last > 0.03)
++		{
++			last = now;
++			S_Sound(CHAN_AUTO, CHANF_UI, S_FindSound(killed ? "hitfx/kill" : "hitfx/hit"),
++				clamp<float>(hitmarker_volume, 0.f, 1.f), ATTN_NONE);
++		}
++	}
++
++	if (!dmgnum_on) return;
++
++	const DVector3 head = target->Pos().plusZ(target->Height * 0.8);
++	const int tic = target->Level->maptime;
++	for (Number& num : Numbers)
++	{
++		// shotgun pellets of one tic add up; in total mode everything on this monster does
++		if (num.target == target && !num.killed &&
++			(num.tic == tic || (dmgnum_total && now - num.hit < dmgnum_duration)))
++		{
++			num.damage += damage;
++			num.killed = killed;
++			num.pos = head;
++			num.hit = now;
++			num.tic = tic;
++			return;
++		}
++	}
++	if (Numbers.Size() >= 48) Numbers.Delete(0);
++	Numbers.Push({ target, head, damage, killed, now, now, tic, Random(), Random() });
++}
++
++void HitFX_Draw()
++{
++	if (gamestate != GS_LEVEL || !primaryLevel) { Reset(); return; }
++	if (primaryLevel != LastLevel || primaryLevel->maptime < LastMapTime) Reset();
++	LastLevel = primaryLevel;
++	LastMapTime = primaryLevel->maptime;
++	if (automapactive && !viewactive) return;
++
++	const double now = Now();
++	const double unit = screen->GetHeight() / 40.0;
++
++	for (unsigned i = 0; i < Numbers.Size(); )
++	{
++		if (now - Numbers[i].hit > 4.0) Numbers.Delete(i);
++		else
++		{
++			if (dmgnum_on) DrawDamage(Numbers[i], unit, now);
++			i++;
++		}
++	}
++
++	if (!hitmarker_on) return;
++
++	double x = viewwindowx + (0.5 + crosshair_offset_x / 2) * viewwidth;
++	double y = viewwindowy + (0.5 - crosshair_offset_y / 2) * viewheight;
++
++	// the launcher's outside camera has a crosshair that moves over the screen
++	AActor* camera = players[consoleplayer].camera;
++	if (camera && strcmp(camera->GetClass()->TypeName.GetChars(), "LauncherCamera") == 0)
++	{
++		auto aimx = FindCVar("lfx_aim_x", nullptr), aimy = FindCVar("lfx_aim_y", nullptr);
++		if (aimx && aimy)
++		{
++			x = viewwindowx + viewwidth * (0.5 + aimx->GetGenericRep(CVAR_Float).Float * 0.5);
++			y = viewwindowy + viewheight * (0.5 - aimy->GetGenericRep(CVAR_Float).Float * 0.5);
++		}
++	}
++	DrawMarker(x, y, unit, now - MarkerTime);
++}
+diff --git a/src/g_hitfx.h b/src/g_hitfx.h
+new file mode 100644
+index 0000000..44b85d9
+--- /dev/null
++++ b/src/g_hitfx.h
+@@ -0,0 +1,7 @@
++#pragma once
++
++class AActor;
++
++// Native hit markers and damage numbers. Visual only: nothing here touches the playsim.
++void HitFX_Damage(AActor* target, AActor* source, int damage, bool killed);
++void HitFX_Draw();
+diff --git a/src/playsim/p_interaction.cpp b/src/playsim/p_interaction.cpp
+index 95f5d74..3817261 100644
+--- a/src/playsim/p_interaction.cpp
++++ b/src/playsim/p_interaction.cpp
+@@ -34,6 +34,7 @@
+ #include "c_dispatch.h"
+ 
+ #include "p_local.h"
++#include "g_hitfx.h"
+ 
+ #include "p_lnspec.h"
+ #include "p_effect.h"
+@@ -1543,6 +1544,7 @@ static int DamageMobj (AActor *target, AActor *inflictor, AActor *source, int da
+ 
+ 			const int realdamage = max(0, damage);
+ 			target->Level->localEventManager->WorldThingDamaged(target, inflictor, source, realdamage, mod, flags, angle);
++			HitFX_Damage(target, source, realdamage, true);
+ 			needevent = false;
+ 
+ 			target->CallDie (source, inflictor, flags, MeansOfDeath);
+@@ -1562,6 +1564,7 @@ static int DoDamageMobj(AActor *target, AActor *inflictor, AActor *source, int d
+ 
+ 	if (realdamage > 0 && needevent)
+ 	{
++		HitFX_Damage(target, source, realdamage, false);
+ 		// [ZZ] event handlers only need the resultant damage (they can't do anything about it anyway)
+ 		target->Level->localEventManager->WorldThingDamaged(target, inflictor, source, realdamage, mod, flags, angle);
+ 	}
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index f373871..caa3321 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -1556,6 +1556,7 @@ OptionMenu "HUDOptions" protected
+ {
+ 	Title "$HUDMNU_TITLE"
+ 
++	Submenu "Hitmarker & Damage Numbers",  "HitFXOptions"
+ 	Submenu "$HUDMNU_SCALEOPT",               "ScalingOptions"
+ 	Submenu "$HUDMNU_ALTHUD",                 "AltHudOptions"
+ 	Submenu "$HUDMNU_MESSAGE",                "MessageOptions"
+@@ -3297,3 +3298,72 @@ OptionValue "os_isanyof_values"
+ 	0, "$OS_ALL"
+ 	1, "$OS_ANY"
+ }
++
++OptionValue "HitFXMarkerStyle"
++{
++	0, "Classic X"
++	1, "Plus"
++	2, "Chevrons"
++	3, "Brackets"
++	4, "Eight ticks"
++	5, "Needles"
++	6, "Ring"
++	7, "Diamond"
++}
++
++OptionValue "HitFXMarkerAnim"
++{
++	0, "Pop"
++	1, "Grow"
++	2, "Burst"
++	3, "Twist"
++	4, "Pulse"
++	5, "Still"
++}
++
++OptionValue "HitFXNumberAnim"
++{
++	0, "Float up"
++	1, "Pop"
++	2, "Arc"
++	3, "Fountain"
++	4, "Slam"
++	5, "Shake"
++	6, "Scatter"
++	7, "Bounce"
++	8, "Spiral"
++	9, "Wave"
++	10, "Zoom out"
++	11, "Digit by digit"
++	12, "Side swipe"
++	13, "Jelly"
++}
++
++OptionMenu "HitFXOptions" protected
++{
++	Title "HITMARKER & DAMAGE NUMBERS"
++
++	StaticText "Hitmarker", 1
++	Option "Show hitmarker",        "hitmarker_on", "OnOff"
++	Option "Style",                 "hitmarker_style", "HitFXMarkerStyle"
++	Option "Animation",             "hitmarker_anim", "HitFXMarkerAnim"
++	Slider "Size",                  "hitmarker_size", 0.3, 4.0, 0.1, 1
++	Slider "Thickness",             "hitmarker_thickness", 0.3, 3.0, 0.1, 1
++	Slider "Duration (seconds)",    "hitmarker_duration", 0.1, 1.0, 0.05, 2
++	ColorPicker "Hit colour",       "hitmarker_color"
++	ColorPicker "Kill colour",      "hitmarker_killcolor"
++	Option "Hit sounds",            "hitmarker_sound", "OnOff"
++	Slider "Sound volume",          "hitmarker_volume", 0.0, 1.0, 0.05, 2
++	StaticText " "
++	StaticText "Damage numbers", 1
++	Option "Show damage numbers",   "dmgnum_on", "OnOff"
++	Option "Animation",             "dmgnum_anim", "HitFXNumberAnim"
++	Slider "Size",                  "dmgnum_size", 0.4, 4.0, 0.1, 1
++	Slider "Duration (seconds)",    "dmgnum_duration", 0.3, 3.0, 0.1, 1
++	ColorPicker "Hit colour",       "dmgnum_color"
++	ColorPicker "Kill colour",      "dmgnum_killcolor"
++	Option "Running total",         "dmgnum_total", "OnOff"
++	Option "Scale with distance",   "dmgnum_distscale", "OnOff"
++	Slider "Smallest (far)",        "dmgnum_minscale", 0.3, 2.0, 0.1, 1
++	Slider "Biggest (near)",        "dmgnum_maxscale", 0.5, 3.0, 0.1, 1
++}
+diff --git a/wadsrc/static/sndinfo.txt b/wadsrc/static/sndinfo.txt
+index cc2a9ff..0368081 100644
+--- a/wadsrc/static/sndinfo.txt
++++ b/wadsrc/static/sndinfo.txt
+@@ -291,3 +291,9 @@ $rumble	*usesuccess			MEDIUM
+ $rumble	*grunt				MEDIUM
+ $rumble	*land				MEDIUM
+ $rumble	*pain				HEAVY
++
++// Hit marker sounds. A loaded mod with sounds/hfxhit or sounds/hfxkill replaces them.
++hitfx/hit		hfxhit
++hitfx/kill		hfxkill
++$limit hitfx/hit	4
++$limit hitfx/kill	4
+diff --git a/wadsrc/static/sounds/hfxhit.wav b/wadsrc/static/sounds/hfxhit.wav
+new file mode 100644
+index 0000000000000000000000000000000000000000..1757574f7a8ed4d74bff8f59138ce7e6518079ad
+GIT binary patch
+literal 6218
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/wadsrc/static/sounds/hfxkill.wav b/wadsrc/static/sounds/hfxkill.wav
+new file mode 100644
+index 0000000000000000000000000000000000000000..9823c04851dfc3051420526eeefbae8852c91e40
+GIT binary patch
+literal 19448
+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
+VVG=1w90h>?J8s2v#~U?N;lF0XHg^C3
+
+literal 0
+HcmV?d00001
+
