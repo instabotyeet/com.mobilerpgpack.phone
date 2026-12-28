@@ -1,0 +1,236 @@
+diff --git a/src/p_tick.cpp b/src/p_tick.cpp
+index 6cbac8e..f6033e2 100644
+--- a/src/p_tick.cpp
++++ b/src/p_tick.cpp
+@@ -18,6 +18,8 @@
+ */
+ 
+ #include "p_local.h"
++#include "v_video.h"
++#include "g_levellocals.h"
+ #include "p_effect.h"
+ #include "c_console.h"
+ #include "b_bot.h"
+@@ -100,11 +102,13 @@ void P_RunClientSideLogic()
+ 	primaryLevel->localEventManager->PostUiTick();
+ }
+ 
+-// Android launcher: controls under a fixed outside camera (the camera itself is made by
+-// launcher_fx.pk3, which declares the lfx_ cvars). The stick moves towards the screen's directions
+-// whatever the aim is. The look input moves a crosshair around the player instead of turning the
+-// view: over the floor when seen from above, in the plane of the screen when seen from the side.
+-CVAR(Float, lfx_aim_dist, 192.f, CVAR_NOSAVE)	// how far the crosshair is, read by launcher_fx
++// Android launcher: controls under the outside camera (made by launcher_fx.pk3, which declares the
++// lfx_ cvars). The stick moves towards the screen's directions whatever the aim is. The look input
++// moves a crosshair freely over the screen, and the player aims at what is under it.
++CVAR(Float, lfx_aim_dist, 192.f, CVAR_NOSAVE)	// how far the aim point is (the camera looks ahead by it)
++CVAR(Float, lfx_aim_x, 0.f, CVAR_NOSAVE)		// the crosshair on the screen, -1 left to 1 right
++CVAR(Float, lfx_aim_y, 0.3f, CVAR_NOSAVE)		// -1 bottom to 1 top
++CVAR(Bool, lfx_aim_on, false, CVAR_NOSAVE)		// a monster is under it
+ 
+ static float LauncherFloat(const char* name, float fallback)
+ {
+@@ -118,8 +122,79 @@ static bool LauncherBool(const char* name)
+ 	return var && var->GetGenericRep(CVAR_Bool).Bool;
+ }
+ 
++// The outside camera's picture, to go between the screen and the world. The level is drawn with the
++// vertical stretched, so the directions are worked out stretched and then squeezed back.
++struct LauncherView
++{
++	DVector3 pos, forward, right, up;
++	double tanx, tany, stretch;
++
++	bool Set(player_t* player)
++	{
++		AActor* camera = player->camera;
++		if (!camera || camera == player->mo || strcmp(camera->GetClass()->TypeName.GetChars(), "LauncherCamera") != 0) return false;
++		stretch = player->mo->Level->info ? player->mo->Level->info->pixelstretch : 1.2;
++		if (stretch <= 0) stretch = 1.2;
++		pos = camera->Pos();
++		const double flat = camera->Angles.Pitch.Cos(), down = camera->Angles.Pitch.Sin() * stretch;
++		const double length = sqrt(flat * flat + down * down);
++		const double c = flat / length, d = down / length;
++		const double yc = camera->Angles.Yaw.Cos(), ys = camera->Angles.Yaw.Sin();
++		forward = DVector3(yc * c, ys * c, -d);
++		right = DVector3(ys, -yc, 0);
++		up = DVector3(yc * d, ys * d, c);
++		const double aspect = screen->GetHeight() > 0 ? double(screen->GetWidth()) / screen->GetHeight() : 1.6;
++		const double half = tan(clamp<double>(player->FOV, 10., 170.) * M_PI / 360.);
++		if (aspect >= 4. / 3.) { tany = half * 0.75; tanx = tany * aspect; }
++		else { tanx = half; tany = half / aspect; }
++		return true;
++	}
++
++	bool Project(DVector3 where, DVector2& out) const
++	{
++		DVector3 to = where - pos;
++		to.Z *= stretch;
++		const double depth = to | forward;
++		if (depth < 1) return false;
++		out = DVector2((to | right) / depth / tanx, (to | up) / depth / tany);
++		return true;
++	}
++
++	DVector3 Ray(DVector2 at) const
++	{
++		DVector3 ray = forward + right * (at.X * tanx) + up * (at.Y * tany);
++		ray.Z /= stretch;
++		return ray;
++	}
++};
++
++// the monster under the crosshair, or nothing
++static AActor* LauncherUnderCursor(AActor* mo, const LauncherView& view, DVector2 cursor)
++{
++	const double aspect = view.tanx / view.tany;
++	double best = 1e9;
++	AActor* target = nullptr;
++	auto it = mo->Level->GetThinkerIterator<AActor>();
++	AActor* other;
++	while ((other = it.Next()))
++	{
++		if (other == mo || other->health <= 0 || !(other->flags & MF_SHOOTABLE) || !(other->flags3 & MF3_ISMONSTER)) continue;
++		if (other->flags & MF_FRIENDLY) continue;
++		DVector2 middle, top;
++		if (!view.Project(other->PosPlusZ(other->Height * 0.5), middle) || !view.Project(other->PosPlusZ(other->Height), top)) continue;
++		// about the size of its picture, and a finger's width more
++		const double size = std::max(fabs(top.Y - middle.Y), 0.04) + 0.03;
++		const DVector2 off((cursor.X - middle.X) * aspect, cursor.Y - middle.Y);
++		const double distance = off.Length();
++		if (distance > size * 1.2 || distance >= best || !P_CheckSight(mo, other, SF_IGNOREVISIBILITY)) continue;
++		best = distance;
++		target = other;
++	}
++	return target;
++}
++
+ // the monster nearest to the aim gets the pitch, so those higher up or lower down can be hit
+-static void P_LauncherAutoAim(AActor* mo, bool side)
++static void P_LauncherAutoAim(AActor* mo)
+ {
+ 	const double cone = LauncherFloat("lfx_autoaim_angle", 8.f);
+ 	const double range = LauncherFloat("lfx_autoaim_range", 768.f);
+@@ -137,9 +212,7 @@ static void P_LauncherAutoAim(AActor* mo, bool side)
+ 		const double flat = to.Length();
+ 		if (flat > range || flat < 1) continue;
+ 		const DAngle up = -VecToAngle(flat, (other->Z() + other->Height * 0.5) - (mo->Z() + mo->Height * 0.5 + 8));
+-		double off = fabs(deltaangle(mo->Angles.Yaw, to.Angle()).Degrees());
+-		// from the side the height is aimed by hand, so it has to be near that too
+-		if (side) off = max(off, fabs(deltaangle(mo->Angles.Pitch, up).Degrees()));
++		const double off = fabs(deltaangle(mo->Angles.Yaw, to.Angle()).Degrees());
+ 		if (off >= best || !P_CheckSight(mo, other, SF_IGNOREVISIBILITY)) continue;
+ 		best = off;
+ 		target = other;
+@@ -151,62 +224,68 @@ static void P_LauncherAutoAim(AActor* mo, bool side)
+ static void P_LauncherControls(player_t* player)
+ {
+ 	AActor* mo = player->mo;
+-	if (!mo || player->health <= 0 || !LauncherBool("lfx_cam") || LauncherBool("lfx_cam_follow")) return;
++	if (!mo || player->health <= 0 || !LauncherBool("lfx_cam")) return;
++	LauncherView view;
++	if (!view.Set(player)) return;
+ 
+ 	usercmd_t& cmd = player->cmd;
+-	const DAngle view = DAngle::fromDeg(LauncherFloat("lfx_cam_yaw", 0.f));
+-	const bool side = LauncherFloat("lfx_cam_pitch", 70.f) < 30.f;
+-
+-	// the crosshair, right and up (or away) of the player as the screen shows it
+-	static DVector2 aim[MAXPLAYERS];
+-	static int lasttime[MAXPLAYERS];
+-	const int number = int(player - players);
+-	const bool fresh = mo->Level->maptime != lasttime[number] + 1;
+-	lasttime[number] = mo->Level->maptime;
++	const double height = mo->Height * 0.5 + 8;
+ 
+-	if (LauncherBool("lfx_freeaim"))
++	if (LauncherBool("lfx_cam_follow"))
+ 	{
+-		DVector2& cursor = aim[number];
+-		const double reach = LauncherFloat("lfx_aim_reach", 256.f);
+-		if (fresh)
++		// the camera turns with the player: the crosshair marks the point ahead
++		DVector2 at;
++		if (view.Project(mo->PosPlusZ(height) + DVector3(mo->Angles.Yaw.Cos() * 256, mo->Angles.Yaw.Sin() * 256, 0), at))
+ 		{
+-			const DAngle off = mo->Angles.Yaw - view;
+-			cursor = side ? DVector2(off.Sin() > 0 ? -160. : 160., 0.) : DVector2(-off.Sin() * 160., off.Cos() * 160.);
++			lfx_aim_x = float(at.X);
++			lfx_aim_y = float(at.Y);
+ 		}
+-		// degrees of look input to map units
+-		const double speed = LauncherFloat("lfx_aim_speed", 1.f) * 4. * 360. / 65536.;
+-		cursor.X -= cmd.yaw * speed;
+-		if (cmd.pitch != -32768) cursor.Y += cmd.pitch * speed;
+-		else cursor.Y = 0;
+-		if (cursor.Length() > reach) cursor *= reach / cursor.Length();
+-		cmd.yaw = 0;
+-		cmd.pitch = 0;
+-
+-		if (side)
+-		{
+-			// facing turns round with the crosshair's side of the player
+-			if (fabs(cursor.X) > 4) mo->Angles.Yaw = view - DAngle::fromDeg(cursor.X > 0 ? 90. : -90.);
+-			mo->Angles.Pitch = -VecToAngle(max(fabs(cursor.X), 8.), cursor.Y);
+-		}
+-		else
+-		{
+-			if (cursor.Length() > 4) mo->Angles.Yaw = view + VecToAngle(cursor.Y, -cursor.X);
+-			mo->Angles.Pitch = nullAngle;
+-		}
+-		lfx_aim_dist = float(max(cursor.Length(), 32.));
++		lfx_aim_on = false;
++		lfx_aim_dist = 256.f;
++		return;
++	}
++
++	const DAngle turned = DAngle::fromDeg(LauncherFloat("lfx_cam_yaw", 0.f));
++
++	// degrees of look input to screen widths: 45 degrees go from the middle to the edge
++	const double speed = LauncherFloat("lfx_aim_speed", 1.f) * 8. / 65536.;
++	DVector2 cursor((double)lfx_aim_x, (double)lfx_aim_y);
++	cursor.X -= cmd.yaw * speed;
++	if (cmd.pitch != -32768) cursor.Y += cmd.pitch * speed * (view.tanx / view.tany);
++	cursor.X = clamp(cursor.X, -0.98, 0.98);
++	cursor.Y = clamp(cursor.Y, -0.98, 0.98);
++	lfx_aim_x = float(cursor.X);
++	lfx_aim_y = float(cursor.Y);
++	cmd.yaw = 0;
++	cmd.pitch = 0;
++
++	AActor* target = LauncherUnderCursor(mo, view, cursor);
++	lfx_aim_on = target != nullptr;
++	if (target)
++	{
++		const DVector2 to = mo->Vec2To(target);
++		mo->Angles.Yaw = to.Angle();
++		mo->Angles.Pitch = -VecToAngle(std::max(to.Length(), 1.), (target->Z() + target->Height * 0.5) - (mo->Z() + height));
++		lfx_aim_dist = float(clamp(to.Length(), 32., 384.));
+ 	}
+ 	else
+ 	{
+-		if (!side) mo->Angles.Pitch = nullAngle;
+-		lfx_aim_dist = 320.f;
++		// where the ray through the crosshair meets the height the player shoots at
++		const DVector3 ray = view.Ray(cursor);
++		const double drop = mo->Z() + height - view.pos.Z;
++		DVector2 to;
++		if (ray.Z < -0.001 && drop < 0) to = DVector2(view.pos.X + ray.X * (drop / ray.Z), view.pos.Y + ray.Y * (drop / ray.Z)) - mo->Pos().XY();
++		else to = DVector2(ray.X, ray.Y) * 384.;
++		if (to.Length() > 8) mo->Angles.Yaw = to.Angle();
++		mo->Angles.Pitch = nullAngle;
++		lfx_aim_dist = float(clamp(to.Length(), 32., 384.));
++		if (LauncherBool("lfx_autoaim")) P_LauncherAutoAim(mo);
+ 	}
+ 
+-	if (LauncherBool("lfx_autoaim")) P_LauncherAutoAim(mo, side);
+-
+ 	if (LauncherBool("lfx_cam_screenmove") && (cmd.forwardmove || cmd.sidemove))
+ 	{
+-		const DAngle turn = view - mo->Angles.Yaw;
+-		const int forward = side && LauncherBool("lfx_side_lockdepth") ? 0 : cmd.forwardmove;
++		const DAngle turn = turned - mo->Angles.Yaw;
++		const int forward = cmd.forwardmove;
+ 		const int across = cmd.sidemove;
+ 		// sidemove is positive to the right, angles grow to the left
+ 		cmd.forwardmove = (short)clamp(int(forward * turn.Cos() + across * turn.Sin()), -32767, 32767);

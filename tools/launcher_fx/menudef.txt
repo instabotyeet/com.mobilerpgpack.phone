@@ -129,6 +129,40 @@ OptionValue "LauncherSfxDebug"
 	2, "Light only"
 }
 
+OptionMenu "LauncherTopMenu"
+{
+	Title "Top-down camera"
+	Option "Outside camera", "lfx_cam", "OnOff"
+	SafeCommand "Preset: top down", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 70; lfx_cam_yaw 90; lfx_cam_distance 420; gl_billboard_mode 1"
+	SafeCommand "Preset: angled", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 45; lfx_cam_yaw 90; lfx_cam_distance 260; gl_billboard_mode 0"
+	StaticText " "
+	Slider "Tilt (looking down)", "lfx_cam_pitch", 20.0, 85.0, 5.0, 0
+	StaticText "Tinggi sudut kamera."
+	Slider "Distance", "lfx_cam_distance", 100.0, 1200.0, 20.0, 0
+	StaticText "Jarak kamera dari player."
+	Slider "Direction", "lfx_cam_yaw", 0.0, 345.0, 15.0, 0
+	Slider "Camera height", "lfx_cam_height", -64.0, 256.0, 8.0, 0
+	Slider "Camera looks ahead to the aim", "lfx_cam_lead", 0.0, 1.0, 0.05, 2
+	Slider "Camera smoothing", "lfx_cam_smooth", 0.0, 0.9, 0.05, 2
+	Option "Turn with the player", "lfx_cam_follow", "OnOff"
+	Option "Stick follows the screen", "lfx_cam_screenmove", "OnOff"
+	Option "Sprites face the camera", "gl_billboard_mode", "OnOff"
+	StaticText " "
+	StaticText "Crosshair", 1
+	StaticText "Drag to move it anywhere on the screen."
+	Option "Crosshair", "lfx_aim", "OnOff"
+	Slider "Crosshair speed", "lfx_aim_speed", 0.2, 4.0, 0.1, 1
+	Submenu "Crosshair shape and size...", "LauncherCrosshairMenu"
+	Option "Auto aim at enemies", "lfx_autoaim", "OnOff"
+	Slider "Auto aim angle", "lfx_autoaim_angle", 2.0, 30.0, 1.0, 0
+	Slider "Auto aim range", "lfx_autoaim_range", 128.0, 2048.0, 64.0, 0
+	StaticText " "
+	StaticText "Walls", 1
+	Option "No ceilings, low walls", "lfx_cutaway", "OnOff"
+	Slider "Wall height left standing (0 = none)", "lfx_cut_height", 0.0, 160.0, 8.0, 0
+	Option "See-through walls (dithered, walls left full)", "r_dithertransparency", "OnOff"
+}
+
 OptionMenu "LauncherSfxMenu"
 {
 	Title "Screen effects"
@@ -218,35 +252,7 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Film grain", "lfx_grain", 0.0, 0.25, 0.01, 2
 	StaticText " "
 		StaticText " "
-	StaticText "Camera", 1
-	Option "Outside camera", "lfx_cam", "OnOff"
-	Command "Preset: top down", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 70; lfx_cam_yaw 90; lfx_cam_distance 420; gl_billboard_mode 1"
-	Command "Preset: angled", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 45; lfx_cam_yaw 90; lfx_cam_distance 260; gl_billboard_mode 0"
-	Command "Preset: side view", "lfx_cam true; lfx_cam_follow false; lfx_cam_pitch 8; lfx_cam_yaw 90; lfx_cam_distance 360; gl_billboard_mode 0"
-	Option "Turn with the player", "lfx_cam_follow", "OnOff"
-	Slider "Camera height", "lfx_cam_height", -64.0, 256.0, 8.0, 0
-	Slider "Camera looks ahead to the aim", "lfx_cam_lead", 0.0, 1.0, 0.05, 2
-	Slider "Camera smoothing", "lfx_cam_smooth", 0.0, 0.9, 0.05, 2
-	StaticText " "
-	StaticText "Aiming (fixed camera)", 1
-	Option "Free aim: drag moves the crosshair", "lfx_freeaim", "OnOff"
-	Slider "Crosshair speed", "lfx_aim_speed", 0.2, 4.0, 0.1, 1
-	Slider "Crosshair reach", "lfx_aim_reach", 96.0, 640.0, 16.0, 0
-	Option "Aim crosshair", "lfx_aim", "OnOff"
-	Slider "Crosshair size", "lfx_crosshair_size", 0.4, 3.0, 0.1, 1
-	Slider "Crosshair opacity", "lfx_crosshair_alpha", 0.2, 1.0, 0.05, 2
-	Option "Auto aim at enemies", "lfx_autoaim", "OnOff"
-	Slider "Auto aim angle", "lfx_autoaim_angle", 2.0, 30.0, 1.0, 0
-	Slider "Auto aim range", "lfx_autoaim_range", 128.0, 2048.0, 64.0, 0
-	Option "Side view: no walking into the screen", "lfx_side_lockdepth", "OnOff"
-	Option "Stick follows the screen (fixed camera)", "lfx_cam_screenmove", "OnOff"
-	Slider "Tilt (looking down)", "lfx_cam_pitch", 0.0, 85.0, 5.0, 0
-	Slider "Direction", "lfx_cam_yaw", 0.0, 345.0, 15.0, 0
-	Slider "Distance", "lfx_cam_distance", 100.0, 1200.0, 20.0, 0
-	Option "Sprites face the camera", "gl_billboard_mode", "OnOff"
-	Option "No ceilings, low walls", "lfx_cutaway", "OnOff"
-	Slider "Wall height left standing (0 = none)", "lfx_cut_height", 0.0, 160.0, 8.0, 0
-	Option "See-through walls (dithered, walls left full)", "r_dithertransparency", "OnOff"
+	Submenu "Top-down / third person camera...", "LauncherTopMenu"
 	StaticText " "
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
 	StaticText " "
