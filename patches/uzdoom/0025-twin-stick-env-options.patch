@@ -1,0 +1,343 @@
+diff --git a/src/common/platform/posix/sdl/i_input.cpp b/src/common/platform/posix/sdl/i_input.cpp
+index 9a4dc57..b9c244e 100644
+--- a/src/common/platform/posix/sdl/i_input.cpp
++++ b/src/common/platform/posix/sdl/i_input.cpp
+@@ -396,7 +396,7 @@ void MessagePump (const SDL_Event &sev)
+ 	// the weapon wheel takes taps while it is open
+ 	case SDL_FINGERUP:
+ 		if (WeaponWheel_IsOpen() && !GUICapture) WeaponWheel_Tap(sev.tfinger.x, sev.tfinger.y);
+-		else if (!GUICapture) LauncherTouchAim(sev.tfinger.x, sev.tfinger.y, false);
++		LauncherTouchAim(sev.tfinger.x, sev.tfinger.y, false);	// always: a finger must not stay down
+ 		break;
+ 
+ 	// the outside camera's crosshair follows the finger
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index 30c8d9e..987f3e1 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -105,14 +105,31 @@ CVAR(Float, r_env_size, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_env_speed, 0.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Color, r_env_color, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_env_smooth, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-
+-void LauncherEnvUniforms(float a[4], float b[4])
++CVAR(Float, r_env_angle, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_env_height, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_env_contrast, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_env_saturation, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_env_edge, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_env_gloss, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_env_metal, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_env_dark, 0.55f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
++void LauncherEnvUniforms(float a[4], float b[4], float c[4], float d[4])
+ {
+ 	const PalEntry tint((uint32_t)r_env_color);
+ 	a[0] = r_env ? clamp<float>(r_env_strength, 0.f, 3.f) : 0.f;
+ 	a[1] = (float)clamp<int>(r_env_type, 0, 3);
+ 	a[2] = clamp<float>(r_env_size, 0.f, 1.f);
+-	a[3] = (float)fmod((double)screen->FrameTime / 1000. * clamp<float>(r_env_speed, -4.f, 4.f), 6.283185307179586);
++	a[3] = (float)fmod((double)screen->FrameTime / 1000. * clamp<float>(r_env_speed, -4.f, 4.f)
++		+ clamp<float>(r_env_angle, 0.f, 360.f) * 0.017453292519943295, 6.283185307179586);
++	c[0] = clamp<float>(r_env_contrast, 0.4f, 4.f);
++	c[1] = clamp<float>(r_env_saturation, 0.f, 3.f);
++	c[2] = clamp<float>(r_env_edge, 0.f, 4.f);
++	c[3] = clamp<float>(r_env_gloss, 0.f, 1.f);
++	d[0] = clamp<float>(r_env_metal, 0.f, 1.f);
++	d[1] = clamp<float>(r_env_dark, 0.f, 1.f);
++	d[2] = clamp<float>(r_env_height, -1.f, 1.f);
++	d[3] = 0.f;
+ 	b[0] = tint.r / 255.f;
+ 	b[1] = tint.g / 255.f;
+ 	b[2] = tint.b / 255.f;
+@@ -185,9 +202,12 @@ bool FGLRenderState::ApplyShader()
+ 	activeShader->muSpecularMaterial.Set(mGlossiness, mSpecularLevel);
+ 	const float ghost[4] = { (float)mGhostMode, mGhostInfo[1], mGhostInfo[2], 0.f };
+ 	float envA[4], envB[4];
+-	LauncherEnvUniforms(envA, envB);
++	float envC[4], envD[4];
++	LauncherEnvUniforms(envA, envB, envC, envD);
+ 	activeShader->muEnvA.Set(envA);
+ 	activeShader->muEnvB.Set(envB);
++	activeShader->muEnvC.Set(envC);
++	activeShader->muEnvD.Set(envD);
+ 	activeShader->muGhostA.Set(mGhostPlayer);
+ 	activeShader->muGhostB.Set(ghost);
+ 	activeShader->muAddColor.Set(mStreamData.uAddColor);
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index 01b1012..4501dff 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -610,6 +610,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 
+ 		uniform vec4 uEnvA;
+ 		uniform vec4 uEnvB;
++		uniform vec4 uEnvC;
++		uniform vec4 uEnvD;
+ 		uniform vec4 uGhostA;
+ 		uniform vec4 uGhostB;
+ 
+@@ -1085,6 +1087,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muSpecularMaterial.Init(hShader, "uSpecularMaterial");
+ 	muEnvA.Init(hShader, "uEnvA");
+ 	muEnvB.Init(hShader, "uEnvB");
++	muEnvC.Init(hShader, "uEnvC");
++	muEnvD.Init(hShader, "uEnvD");
+ 	muGhostA.Init(hShader, "uGhostA");
+ 	muGhostB.Init(hShader, "uGhostB");
+ 	muAddColor.Init(hShader, "uAddColor");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index b286900..2300364 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -283,6 +283,8 @@ private:
+ 	FBufferedUniform2f muSpecularMaterial;
+ 	FBufferedUniform4f muEnvA;
+ 	FBufferedUniform4f muEnvB;
++	FBufferedUniform4f muEnvC;
++	FBufferedUniform4f muEnvD;
+ 	FBufferedUniform4f muGhostA;
+ 	FBufferedUniform4f muGhostB;
+ 	FBufferedUniform1f muTimer;
+diff --git a/src/g_game.cpp b/src/g_game.cpp
+index e50a502..306d29d 100644
+--- a/src/g_game.cpp
++++ b/src/g_game.cpp
+@@ -644,6 +644,14 @@ ADD_STAT (digital)
+ // or reads it from the demo buffer.
+ // If recording a demo, write it out
+ //
++
++// The outside camera's crosshair goes up and down by the same input as looking does, on any map and setting.
++static bool LauncherOutsideCamera()
++{
++	FBaseCVar* cam = FindCVar("lfx_cam", nullptr);
++	return cam && cam->GetGenericRep(CVAR_Bool).Bool;
++}
++
+ void G_BuildTiccmd (usercmd_t *cmd)
+ {
+ 	usercmd_t *base;
+@@ -836,7 +844,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
+ #undef HELD
+ 
+ 	// Handle mice.
+-	if (!buttonMap.ButtonDown(Button_Mlook) && !freelook)
++	if (!buttonMap.ButtonDown(Button_Mlook) && !freelook && !LauncherOutsideCamera())
+ 	{
+ 		forward += RoundHalfEven(mousey * m_forward); // why round to even?
+ 	}
+@@ -849,7 +857,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
+ 		fly = -32768;
+ 	}
+ 
+-	if (strafe || lookstrafe)
++	if ((strafe || lookstrafe) && !LauncherOutsideCamera())
+ 		side += RoundHalfEven(mousex * m_side); // why round to even?
+ 
+ 	mousex = mousey = 0;
+@@ -954,7 +962,7 @@ void G_AddViewPitch (int look, bool mouse)
+ 		return;
+ 	}
+ 	look = LookAdjust(look);
+-	if (!primaryLevel->IsFreelookAllowed())
++	if (!primaryLevel->IsFreelookAllowed() && !LauncherOutsideCamera())
+ 	{
+ 		LocalViewPitch = 0;
+ 	}
+diff --git a/src/g_hitfx.cpp b/src/g_hitfx.cpp
+index 098dbeb..d5b732e 100644
+--- a/src/g_hitfx.cpp
++++ b/src/g_hitfx.cpp
+@@ -333,12 +333,6 @@ namespace
+ 			for (int i = 0; i < sides; i++) pts.Push(at(i * 2 * M_PI / sides, 0.85));
+ 			Outlined(pts.Data(), pts.Size(), true, width, rgb, alpha);
+ 		}
+-		if (kill && ring && style != 6)									// kill: an extra ring going out
+-		{
+-			TArray<DVector2> pts;
+-			for (int i = 0; i < 48; i++) pts.Push(at(i * 2 * M_PI / 48, 0.8 + t));
+-			Stroke(pts.Data(), pts.Size(), true, width * 0.6, rgb, (1 - t) * 0.7);
+-		}
+ 	}
+ 
+ 	// the same view the world was drawn with
+diff --git a/src/p_tick.cpp b/src/p_tick.cpp
+index 68d53b0..8252475 100644
+--- a/src/p_tick.cpp
++++ b/src/p_tick.cpp
+@@ -111,20 +111,31 @@ CVAR(Float, lfx_aim_x, 0.f, CVAR_NOSAVE)		// the crosshair on the screen, -1 lef
+ CVAR(Float, lfx_aim_y, 0.3f, CVAR_NOSAVE)		// -1 bottom to 1 top
+ CVAR(Bool, lfx_aim_on, false, CVAR_NOSAVE)		// a monster is under it
+ 
+-CVAR(Int, lfx_aim_touch, 0, CVAR_ARCHIVE)			// 0 the crosshair is where the finger is, 1 dragging moves it
++CVAR(Int, lfx_touch_aim, 0, CVAR_ARCHIVE)			// 0 dragging moves the crosshair, 1 it stands where the finger is
++CVAR(Bool, lfx_aim_half, true, CVAR_ARCHIVE)		// only a finger put on the right side of the screen aims
+ CVAR(Float, lfx_aim_lift, 0.12f, CVAR_ARCHIVE)		// how far above the finger, in half screen heights
+ 
+ // the finger on the screen, told by i_input.cpp
+ static float FingerX, FingerY;
+-static bool FingerNew, FingerDown;
+-static int FingerQuiet = 1000;	// tics since it was last there
++static float DragX, DragY;		// how far the aiming finger went since the last tic, in screen widths and heights
++static bool FingerNew, FingerDown, FingerAims;
++static int FingerQuiet = 1000;
+ 
+ void LauncherTouchAim(float x, float y, bool down)
+ {
+-	FingerX = x;
+-	FingerY = y;
++	if (down)
++	{
++		if (!FingerDown) FingerAims = !lfx_aim_half || x >= 0.4f;
++		else if (FingerAims)
++		{
++			DragX += x - FingerX;
++			DragY += y - FingerY;
++		}
++		FingerX = x;
++		FingerY = y;
++		if (FingerAims) FingerNew = true;
++	}
+ 	FingerDown = down;
+-	FingerNew = true;
+ }
+ 
+ static float LauncherFloat(const char* name, float fallback)
+@@ -248,45 +259,56 @@ static void P_LauncherControls(player_t* player)
+ 	usercmd_t& cmd = player->cmd;
+ 	const double height = mo->Height * 0.5 + 8;
+ 
+-	if (LauncherBool("lfx_cam_follow"))
+-	{
+-		// the camera turns with the player: the crosshair marks the point ahead
+-		DVector2 at;
+-		if (view.Project(mo->PosPlusZ(height) + DVector3(mo->Angles.Yaw.Cos() * 256, mo->Angles.Yaw.Sin() * 256, 0), at))
+-		{
+-			lfx_aim_x = float(at.X);
+-			lfx_aim_y = float(at.Y);
+-		}
+-		lfx_aim_on = false;
+-		lfx_aim_dist = 256.f;
+-		return;
+-	}
++	// "turn with the player": the camera stays behind, so dragging sideways turns the player (and the view
++	// with him) and the crosshair only goes up and down the middle
++	const bool follow = LauncherBool("lfx_cam_follow");
+ 
+-	const DAngle turned = DAngle::fromDeg(LauncherFloat("lfx_cam_yaw", 0.f));
++	const double direction = LauncherFloat("lfx_cam_yaw", 0.f);
+ 
+ 	// degrees of look input to screen widths: 45 degrees go from the middle to the edge
+ 	const double speed = LauncherFloat("lfx_aim_speed", 1.f) * 8. / 65536.;
+-	DVector2 cursor((double)lfx_aim_x, (double)lfx_aim_y);
+-	if (player == &players[consoleplayer])
++	DVector2 cursor(follow ? 0. : (double)lfx_aim_x, (double)lfx_aim_y);
++	const bool local = player == &players[consoleplayer];
++	if (local)
+ 	{
+ 		if (FingerDown || FingerNew) FingerQuiet = 0;
+ 		else if (FingerQuiet < 1000) FingerQuiet++;
+ 	}
+-	if (lfx_aim_touch == 0 && player == &players[consoleplayer] && FingerQuiet < 10)
++	if (local && FingerQuiet < 10)
+ 	{
+-		// the crosshair stands where the finger is (the look deltas the same touch makes are not used)
+-		if (FingerNew && viewwidth > 0 && viewheight > 0)
++		// the finger aims: the look deltas the same touch makes as a mouse are not used
++		if (lfx_touch_aim == 1)
+ 		{
+-			cursor.X = (FingerX * screen->GetWidth() - viewwindowx) / viewwidth * 2. - 1.;
+-			cursor.Y = 1. - (FingerY * screen->GetHeight() - viewwindowy) / viewheight * 2. + clamp<double>(lfx_aim_lift, 0., 0.6);
++			if (FingerNew && viewwidth > 0 && viewheight > 0)
++			{
++				cursor.X = (FingerX * screen->GetWidth() - viewwindowx) / viewwidth * 2. - 1.;
++				cursor.Y = 1. - (FingerY * screen->GetHeight() - viewwindowy) / viewheight * 2. + clamp<double>(lfx_aim_lift, 0., 0.6);
++			}
++		}
++		else
++		{
++			// like a touchpad: the crosshair moves as far as the finger does, from where it was
++			const double gain = clamp<double>(LauncherFloat("lfx_aim_speed", 1.f), 0.1, 6.) * 3.;
++			cursor.X += DragX * gain;
++			cursor.Y -= DragY * gain * (view.tanx / view.tany);
+ 		}
+ 	}
+ 	else
+ 	{
++		// a stick (or a mouse)
+ 		cursor.X -= cmd.yaw * speed;
+ 		if (cmd.pitch != -32768) cursor.Y += cmd.pitch * speed * (view.tanx / view.tany);
+ 	}
+-	FingerNew = false;
++	if (local)
++	{
++		FingerNew = false;
++		DragX = DragY = 0;
++	}
++	if (follow)
++	{
++		mo->Angles.Yaw -= DAngle::fromDeg(cursor.X * 45.);
++		cursor.X = 0;
++	}
+ 	cursor.X = clamp(cursor.X, -0.98, 0.98);
+ 	cursor.Y = clamp(cursor.Y, -0.98, 0.98);
+ 	lfx_aim_x = float(cursor.X);
+@@ -294,6 +316,7 @@ static void P_LauncherControls(player_t* player)
+ 	cmd.yaw = 0;
+ 	cmd.pitch = 0;
+ 
++	const DAngle facing = mo->Angles.Yaw;
+ 	AActor* target = LauncherUnderCursor(mo, view, cursor);
+ 	lfx_aim_on = target != nullptr;
+ 	if (target)
+@@ -317,9 +340,11 @@ static void P_LauncherControls(player_t* player)
+ 		if (LauncherBool("lfx_autoaim")) P_LauncherAutoAim(mo);
+ 	}
+ 
++	if (follow) mo->Angles.Yaw = facing;	// the view is his: nothing turns it but the player
++
+ 	if (LauncherBool("lfx_cam_screenmove") && (cmd.forwardmove || cmd.sidemove))
+ 	{
+-		const DAngle turn = turned - mo->Angles.Yaw;
++		const DAngle turn = follow ? DAngle::fromDeg(direction) : DAngle::fromDeg(direction) - mo->Angles.Yaw;
+ 		const int forward = cmd.forwardmove;
+ 		const int across = cmd.sidemove;
+ 		// sidemove is positive to the right, angles grow to the left
+diff --git a/wadsrc/static/shaders/glsl/material_pbr.fp b/wadsrc/static/shaders/glsl/material_pbr.fp
+index bfd4ec9..ed2d8c7 100644
+--- a/wadsrc/static/shaders/glsl/material_pbr.fp
++++ b/wadsrc/static/shaders/glsl/material_pbr.fp
+@@ -81,6 +81,7 @@ float linearDistanceAttenuation(vec4 lightpos)
+ // Android launcher: environment reflection. A soft picture of surroundings, made here, that PBR
+ // surfaces mirror along their normal maps. It needs no lights and lights nothing else.
+ // uEnvA: strength, picture, size of its shapes, animation phase. uEnvB: tint, anti-sparkle amount.
++// uEnvC: contrast, saturation, edge glow, extra gloss. uEnvD: extra metal, brightness in dark rooms, horizon.
+ vec3 envPicture(vec3 R, float kind, float size, float phase)
+ {
+ 	float around = atan(R.z, R.x + 0.00001) + phase;
+@@ -115,16 +116,21 @@ vec3 envPicture(vec3 R, float kind, float size, float phase)
+ vec3 envReflection(vec3 color, Material material, vec3 N, vec3 V, float roughness, vec3 sectorLight)
+ {
+ 	vec3 R = reflect(-V, N);
++	roughness *= 1.0 - 0.9 * uEnvC.w;
++	float metal = max(material.Metallic, uEnvD.x);
++	R = normalize(vec3(R.x, R.y - uEnvD.z, R.z));
+ 	float facing = clamp(dot(N, V), 0.0, 1.0);
+ 	float shine = 1.0 - roughness;
+ 	vec3 env = envPicture(R, uEnvA.y, uEnvA.z, uEnvA.w);
+ 	// a rough surface sees the picture smeared out
+ 	env = mix(env, vec3(dot(env, vec3(0.3333))) * 0.8, roughness * roughness);
+-	float amount = mix(0.30, 0.90, material.Metallic) * (0.25 + 0.75 * shine) + 0.5 * shine * pow(1.0 - facing, 3.0);
++	env = pow(max(env, vec3(0.0)), vec3(uEnvC.x));
++	env = max(mix(vec3(dot(env, vec3(0.3333))), env, uEnvC.y), vec3(0.0));
++	float amount = mix(0.30, 0.90, metal) * (0.25 + 0.75 * shine) + 0.5 * uEnvC.z * shine * pow(1.0 - facing, 3.0);
+ 	// metal colours what it mirrors
+-	vec3 tint = mix(vec3(1.0), 0.35 + 1.1 * material.Base.rgb, material.Metallic * 0.7) * uEnvB.rgb;
++	vec3 tint = mix(vec3(1.0), 0.35 + 1.1 * material.Base.rgb, metal * 0.7) * uEnvB.rgb;
+ 	// dark sectors keep a weaker reflection, never none
+-	float lit = mix(0.55, 1.0, clamp(dot(sectorLight, vec3(0.3333)), 0.0, 1.0));
++	float lit = mix(uEnvD.y, 1.0, clamp(dot(sectorLight, vec3(0.3333)), 0.0, 1.0));
+ 	vec3 add = clamp(env * tint * (amount * uEnvA.x * lit * material.AO), 0.0, 1.0);
+ 	return color + add * (1.0 - 0.6 * clamp(color, 0.0, 1.0));
+ }

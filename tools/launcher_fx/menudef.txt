@@ -72,6 +72,26 @@ OptionMenu "LauncherEnvMenu"
 	ColorPicker "Colour", "r_env_color"
 	Slider "Smoothing", "r_env_smooth", 0.0, 3.0, 0.1, 1
 	StaticText "Kurangkan bintik berkelip. Tinggi = lembut."
+	StaticText " "
+	StaticText "Shape of the reflection", 1
+	Slider "Turn the picture", "r_env_angle", 0.0, 345.0, 15.0, 0
+	StaticText "Pusing arah cahaya pantulan."
+	Slider "Horizon", "r_env_height", -1.0, 1.0, 0.1, 1
+	StaticText "Naik turunkan cahaya dalam pantulan."
+	Slider "Contrast", "r_env_contrast", 0.5, 3.0, 0.1, 1
+	StaticText "Tinggi = cahaya lebih tajam, gelap lebih gelap."
+	Slider "Saturation", "r_env_saturation", 0.0, 2.0, 0.1, 1
+	StaticText "0 = hitam putih."
+	StaticText " "
+	StaticText "Surface", 1
+	Slider "Extra gloss", "r_env_gloss", 0.0, 1.0, 0.05, 2
+	StaticText "Paksa permukaan jadi lebih licin."
+	Slider "Extra metal", "r_env_metal", 0.0, 1.0, 0.05, 2
+	StaticText "Paksa rupa besi, ikut warna texture."
+	Slider "Edge glow", "r_env_edge", 0.0, 4.0, 0.1, 1
+	StaticText "Kilau bila tengok dari tepi."
+	Slider "In dark rooms", "r_env_dark", 0.0, 1.0, 0.05, 2
+	StaticText "Berapa kuat pantulan dalam bilik gelap."
 }
 
 // ---------------- the launcher's own menu, one page per thing ----------------
@@ -192,16 +212,16 @@ OptionMenu "LauncherGlowMenu"
 
 OptionValue "LauncherAimTouch"
 {
-	0, "Under my finger"
-	1, "Drag to move"
+	0, "Drag to move"
+	1, "Jump to my finger"
 }
 
 OptionMenu "LauncherTopMenu"
 {
 	Title "Top-down camera"
 	Option "Outside camera", "lfx_cam", "OnOff"
-	SafeCommand "Preset: top down", "lfx_cam true; r_dithertransparency false; lfx_cam_follow false; lfx_cam_pitch 70; lfx_cam_yaw 90; lfx_cam_distance 420; gl_billboard_mode 1"
-	SafeCommand "Preset: angled", "lfx_cam true; r_dithertransparency false; lfx_cam_follow false; lfx_cam_pitch 45; lfx_cam_yaw 90; lfx_cam_distance 260; gl_billboard_mode 0"
+	SafeCommand "Preset: top down", "lfx_cam true; r_dithertransparency false; lfx_cam_follow false; lfx_cam_screenmove true; lfx_cam_pitch 70; lfx_cam_yaw 90; lfx_cam_distance 420; gl_billboard_mode 1"
+	SafeCommand "Preset: angled", "lfx_cam true; r_dithertransparency false; lfx_cam_follow false; lfx_cam_screenmove true; lfx_cam_pitch 45; lfx_cam_yaw 90; lfx_cam_distance 260; gl_billboard_mode 0"
 	StaticText " "
 	Slider "Tilt (looking down)", "lfx_cam_pitch", 20.0, 85.0, 5.0, 0
 	StaticText "Tinggi sudut kamera."
@@ -212,16 +232,17 @@ OptionMenu "LauncherTopMenu"
 	Slider "Camera looks ahead to the aim", "lfx_cam_lead", 0.0, 1.0, 0.05, 2
 	Slider "Camera smoothing", "lfx_cam_smooth", 0.0, 0.9, 0.05, 2
 	Option "Turn with the player", "lfx_cam_follow", "OnOff"
-	Option "Stick follows the screen", "lfx_cam_screenmove", "OnOff"
+	Option "Move by screen direction", "lfx_cam_screenmove", "OnOff"
+	StaticText "ON: stick atas = atas skrin, tak kira player hadap mana."
 	Option "Sprites face the camera", "gl_billboard_mode", "OnOff"
 	StaticText " "
 	StaticText "Crosshair", 1
-	StaticText "Drag to move it anywhere on the screen."
+	StaticText "Kiri gerak, kanan drag untuk aim."
 	Option "Crosshair", "lfx_aim", "OnOff"
-	Option "Touch", "lfx_aim_touch", "LauncherAimTouch"
-	StaticText "Crosshair ikut jari, atau drag untuk gerakkan."
-	Slider "Height above the finger", "lfx_aim_lift", 0.0, 0.5, 0.02, 2
+	Option "Touch", "lfx_touch_aim", "LauncherAimTouch"
+	Option "Aim with the right side only", "lfx_aim_half", "OnOff"
 	Slider "Drag speed", "lfx_aim_speed", 0.2, 4.0, 0.1, 1
+	Slider "Height above the finger (jump mode)", "lfx_aim_lift", 0.0, 0.5, 0.02, 2
 	Slider "Crosshair size here", "lfx_aim_size", 1.0, 4.0, 0.1, 1
 	Option "Aim line from the player", "lfx_aim_line", "OnOff"
 	Submenu "Crosshair shape and size...", "LauncherCrosshairMenu"

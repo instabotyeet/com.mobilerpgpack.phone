@@ -106,7 +106,7 @@ class LauncherEffectsHandler : StaticEventHandler
 	{
 		if (automapactive || !CVar.FindCVar("lfx_aim_line").GetBool() || !CVar.FindCVar("lfx_aim").GetBool()) return;
 		PlayerInfo p = players[consoleplayer];
-		if (!p.mo || p.mo.health <= 0 || !(p.camera is "LauncherCamera") || CVar.FindCVar("lfx_cam_follow").GetBool()) return;
+		if (!p.mo || p.mo.health <= 0 || !(p.camera is "LauncherCamera")) return;
 
 		int x, y, w, h;
 		[x, y, w, h] = Screen.GetViewWindow();
