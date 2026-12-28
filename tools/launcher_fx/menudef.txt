@@ -89,12 +89,12 @@ OptionMenu "LauncherWetMenu"
 {
 	Title "Wet surfaces"
 	StaticText "Semua map. OpenGL sahaja."
+	Option "Wet / metal shader", "r_wet_on", "OnOff"
 	StaticText " "
-	SafeCommand "Preset: Off", "r_wet 0; r_wet_metal 0"
-	SafeCommand "Preset: Damp", "r_wet 0.6; r_wet_reflect 0.7; r_wet_gloss 0.4; r_wet_dark 0.2; r_wet_puddles 0; r_wet_ripple 0; r_wet_metal 0"
-	SafeCommand "Preset: Rainy", "r_wet 1; r_wet_reflect 1.3; r_wet_gloss 0.65; r_wet_dark 0.3; r_wet_puddles 0.5; r_wet_ripple 0.6; r_wet_metal 0"
-	SafeCommand "Preset: Polished", "r_wet 1; r_wet_reflect 1.6; r_wet_gloss 0.9; r_wet_dark 0.1; r_wet_puddles 0; r_wet_ripple 0; r_wet_metal 0"
-	SafeCommand "Preset: Metal", "r_wet 1; r_wet_metal 0.8; r_wet_reflect 1.4; r_wet_gloss 0.7; r_wet_dark 0; r_wet_puddles 0; r_wet_ripple 0; r_wet_floor 1; r_wet_wall 1; r_wet_ceiling 0.7"
+	SafeCommand "Preset: Damp", "r_wet_on true; r_wet 0.6; r_wet_reflect 0.7; r_wet_gloss 0.4; r_wet_dark 0.2; r_wet_metal 0"
+	SafeCommand "Preset: Glossy", "r_wet_on true; r_wet 1; r_wet_reflect 1.3; r_wet_gloss 0.65; r_wet_dark 0.3; r_wet_metal 0"
+	SafeCommand "Preset: Polished", "r_wet_on true; r_wet 1; r_wet_reflect 1.6; r_wet_gloss 0.9; r_wet_dark 0.1; r_wet_metal 0"
+	SafeCommand "Preset: Metal", "r_wet_on true; r_wet 1; r_wet_metal 0.8; r_wet_reflect 1.4; r_wet_gloss 0.7; r_wet_dark 0; r_wet_floor 1; r_wet_wall 1; r_wet_ceiling 0.7"
 	StaticText " "
 	Slider "Amount", "r_wet", 0, 1, 0.05, 2
 	StaticText "Kuat mana kesan. 0 = tutup."
@@ -106,10 +106,6 @@ OptionMenu "LauncherWetMenu"
 	StaticText "Tinggi = pantulan tajam."
 	Slider "Darken", "r_wet_dark", 0, 0.8, 0.05, 2
 	StaticText "Permukaan basah jadi gelap."
-	Slider "Puddles", "r_wet_puddles", 0, 1, 0.05, 2
-	StaticText "Lopak air kat lantai."
-	Slider "Ripples", "r_wet_ripple", 0, 2, 0.1, 2
-	StaticText "Air bergerak."
 	Slider "On floors", "r_wet_floor", 0, 1, 0.05, 2
 	StaticText "Kesan pada lantai."
 	Slider "On walls", "r_wet_wall", 0, 1, 0.05, 2
@@ -118,10 +114,48 @@ OptionMenu "LauncherWetMenu"
 	StaticText "Kesan pada siling."
 }
 
+OptionValue "LauncherSfxQuality"
+{
+	0, "Low (ringan)"
+	1, "Medium"
+	2, "High"
+	3, "Ultra (berat)"
+}
+
+OptionValue "LauncherSfxDebug"
+{
+	0, "Off"
+	1, "Shadow only"
+	2, "Light only"
+}
+
+OptionMenu "LauncherSfxMenu"
+{
+	Title "Screen effects"
+	StaticText "Semua map, tak perlu PBR. OpenGL sahaja."
+	Option "Screen effects", "r_sfx", "OnOff"
+	StaticText " "
+	SafeCommand "Preset: Subtle", "r_sfx true; r_sfx_ao 0.6; r_sfx_gi 0.7; r_sfx_reflect 0.2; r_sfx_radius 56"
+	SafeCommand "Preset: Cinematic RT", "r_sfx true; r_sfx_ao 0.9; r_sfx_gi 1.4; r_sfx_reflect 0.45; r_sfx_radius 72; lfx_grade true; lfx_tonemap 1; lfx_contrast 1.12; lfx_bloom 0.35; lfx_clarity 0.2"
+	SafeCommand "Preset: Shiny floors", "r_sfx true; r_sfx_ao 0.7; r_sfx_gi 1; r_sfx_reflect 0.8; r_sfx_radius 64"
+	StaticText " "
+	Slider "Corner shadows", "r_sfx_ao", 0, 1.5, 0.05, 2
+	StaticText "Gelap kat bucu dan celah."
+	Slider "Bounce light", "r_sfx_gi", 0, 3, 0.1, 2
+	StaticText "Benda terang sinar sekeliling."
+	Slider "Reflection", "r_sfx_reflect", 0, 1, 0.05, 2
+	StaticText "Pantulan, paling jelas kat lantai."
+	Slider "Radius", "r_sfx_radius", 16, 192, 8, 0
+	StaticText "Jauh mana bayang merebak."
+	Option "Quality", "r_sfx_quality", "LauncherSfxQuality"
+	Option "Show only", "r_sfx_debug", "LauncherSfxDebug"
+}
+
 OptionMenu "LauncherPBRMenu"
 {
 	Title "PBR materials"
 	StaticText "Only textures with PBR materials change"
+	Option "PBR materials", "r_pbr", "OnOff"
 	StaticText " "
 	SafeCommand "Preset: Default", "r_pbr_light 1; r_pbr_reflect 0.25; r_pbr_shine 1; r_pbr_rough 1; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
 	SafeCommand "Preset: Glossy", "r_pbr_light 1; r_pbr_reflect 0.8; r_pbr_shine 2; r_pbr_rough 0.5; r_pbr_metal 1; r_pbr_relief 1; r_pbr_ao 1; r_pbr_ambient 1; gles_pbr_fill 1; r_pbr_exposure 1; r_pbr_saturation 1; r_pbr_contrast 1; r_pbr_softclip 1; r_pbr_lightdir 1; r_pbr_metallook 0.6"
@@ -230,6 +264,10 @@ OptionMenu "LauncherEffectsMenu"
 	Slider "Item grows and shrinks", "lfx_glow_breathe", 0.0, 0.4, 0.02, 2
 	Slider "Range", "lfx_glow_range", 128.0, 2048.0, 64.0, 0
 	StaticText " "
+	Option "PBR materials", "r_pbr", "OnOff"
+	Option "Wet / metal shader", "r_wet_on", "OnOff"
+	Option "Screen effects (shadow, bounce, reflection)", "r_sfx", "OnOff"
+	Submenu "Screen effects...", "LauncherSfxMenu"
 	Submenu "HD crosshair...", "LauncherCrosshairMenu"
 	Submenu "Wet surfaces...", "LauncherWetMenu"
 	Submenu "PBR materials...", "LauncherPBRMenu"
