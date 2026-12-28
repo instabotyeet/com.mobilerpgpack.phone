@@ -1,22 +1,13 @@
 diff --git a/wadsrc/static/shaders/glsl/material_pbr.fp b/wadsrc/static/shaders/glsl/material_pbr.fp
-index aea42d8..0000000 100644
 --- a/wadsrc/static/shaders/glsl/material_pbr.fp
 +++ b/wadsrc/static/shaders/glsl/material_pbr.fp
-@@ -132,6 +132,6 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
- 					float denominator = 4.0 * clamp(dot(N, V), 0.0, 1.0) * clamp(dot(N, L), 0.0, 1.0);
- 					vec3 specular = nominator / max(denominator, 0.001);
- 
+@@ -138,7 +138,7 @@
 -					Lo += (kD * albedo / PI + specular * uPBRTune.z) * radiance;
 +					Lo += (kD * albedo / PI + specular * uPBRTune.y * uPBRTune.z) * radiance;
- 				}
- 			}
-@@ -203,19 +203,6 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
- 		vec3 fillKD = (vec3(1.0) - fillF) * (1.0 - metallic);
- 		// the square root lifts dark sectors, where the linear light is next to nothing
+@@ -203,7 +203,7 @@
 -		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
 +		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.y * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
- 	}
- 
+@@ -211,18 +211,6 @@
 -	// a made up surrounding to reflect: brighter above, with a few upright bright strips so that the
 -	// reflection moves as the viewer does. It is not the real room.
 -	if (uPBRTune.y > 0.0)
@@ -25,23 +16,19 @@ index aea42d8..0000000 100644
 -		float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
 -		float strips = pow(max(sin(atan(R.z, R.x + 0.0001) * 4.0), 0.0), 8.0) * smoothstep(-0.2, 0.5, R.y);
 -		float env = mix(0.03, 0.8, up * up) + 1.5 * strips * (1.0 - roughness);
+-		env = pow(max(env, 0.0001), max(uPBRContrast, 0.1));
 -		float gloss = 1.0 - roughness;
 -		vec3 envF = fresnelSchlickRoughness(clamp(dot(N, V), 0.0, 1.0), F0, roughness);
 -		Lo += envF * (env * (0.2 + 0.8 * gloss * gloss) * ao * uPBRTune.y * 2.0) * sqrt(ambientLight);
 -	}
 -
- 	// Pretend we sampled the sector light level from an irradiance map
 diff --git a/wadsrc/static/shaders_gles/glsl/material_pbr.fp b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
-index e490e54..0000000 100644
 --- a/wadsrc/static/shaders_gles/glsl/material_pbr.fp
 +++ b/wadsrc/static/shaders_gles/glsl/material_pbr.fp
-@@ -84,1 +84,1 @@ vec3 lightContributionPBR(int i, vec3 N, vec3 V, vec3 albedo, vec3 F0, float met
--	vec3 radiance = lightcolor.rgb * attenuation;
-+	vec3 radiance = lightcolor.rgb * attenuation * uPBRTune.x;
-@@ -96,1 +96,1 @@ vec3 lightContributionPBR(int i, vec3 N, vec3 V, vec3 albedo, vec3 F0, float met
--	return (kD * albedo / PI + specular) * radiance;
-+	return (kD * albedo / PI + specular * uPBRTune.y * uPBRTune.z) * radiance;
-@@ -163,14 +163,1 @@ vec3 ProcessMaterialLight(Material material, vec3 ambientLight)
+@@ -160,7 +160,7 @@
+-		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
++		Lo += (fillKD * albedo / PI + fillSpecular * uPBRTune.y * uPBRTune.z) * sqrt(ambientLight) * (fillNdotL * ao * uPBRFill * 2.0);
+@@ -168,18 +168,6 @@
 -	// a made up surrounding to reflect: brighter above, with a few upright bright strips so that the
 -	// reflection moves as the viewer does. It is not the real room.
 -	if (uPBRTune.y > 0.0)
@@ -50,9 +37,9 @@ index e490e54..0000000 100644
 -		float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
 -		float strips = pow(max(sin(atan(R.z, R.x + 0.0001) * 4.0), 0.0), 8.0) * smoothstep(-0.2, 0.5, R.y);
 -		float env = mix(0.03, 0.8, up * up) + 1.5 * strips * (1.0 - roughness);
+-		env = pow(max(env, 0.0001), max(uPBRContrast, 0.1));
 -		float gloss = 1.0 - roughness;
 -		vec3 envF = fresnelSchlickRoughness(clamp(dot(N, V), 0.0, 1.0), F0, roughness);
 -		Lo += envF * (env * (0.2 + 0.8 * gloss * gloss) * ao * uPBRTune.y * 2.0) * sqrt(ambientLight);
 -	}
 -
- 	// Pretend we sampled the sector light level from an irradiance map
