@@ -13,14 +13,21 @@ import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.KeyboardType
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.ShowSDLKeyboardButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl.StickType
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3Dpad
-import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ConsoleButton
-import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3AttackButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3ImageButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3MouseWheelButton
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3OnScreenStick
 import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3RadialWheel
 
 val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
+    SDL3ImageButton(
+        "weapon_wheel",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.88f,
+        offsetYPercent = 0.16f,
+        sizePercent = 0.065f,
+        buttonResId = R.drawable.weapon_wheel,
+        sdlKeyEvent = KeyEvent.KEYCODE_SCROLL_LOCK
+    ),
     SDL3RadialWheel(
         EngineTypes.UZDoom,
         offsetXPercent = 0.55f,
@@ -36,19 +43,20 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
     ),
     SDL3Dpad(
         EngineTypes.UZDoom,
-        offsetXPercent = 0.03f,
-        offsetYPercent = 0.16f,
+        offsetXPercent = 0.24f,
+        offsetYPercent = 0.6f,
         sizePercent = 0.16f,
+        isDeleted = true
     ),
     SDL3OnScreenStick(
         engineType = EngineTypes.UZDoom,
-        offsetXPercent = 0.05f,
-        offsetYPercent = 0.54f,
-        sizePercent = 0.21f,
+        offsetXPercent = 0.06f,
+        offsetYPercent = 0.55f,
+        sizePercent = 0.2f,
     ),
     UpdateQuickPanelVisibilityImageButton(
         EngineTypes.UZDoom,
-        offsetXPercent = 0.1f,
+        offsetXPercent = 0.07f,
         offsetYPercent = 0.03f,
         sizePercent = 0.05f,
         buttonResId = R.drawable.quick_panel,
@@ -253,7 +261,7 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         sdlKeyEvent = KeyEvent.KEYCODE_P,
         showInQuickPanel = true
     ),
-    SDL3ConsoleButton(
+    SDL3ImageButton(
         "open_console",
         EngineTypes.UZDoom,
         offsetXPercent = 0.35f,
@@ -263,22 +271,22 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         sdlKeyEvent = KeyEvent.KEYCODE_GRAVE,
         showInQuickPanel = true
     ),
-    SDL3AttackButton(
+    SDL3ImageButton(
         "attack",
         EngineTypes.UZDoom,
         offsetXPercent = 0.8f,
-        offsetYPercent = 0.45f,
-        sizePercent = 0.11f,
+        offsetYPercent = 0.5f,
+        sizePercent = 0.115f,
         buttonResId = R.drawable.attack_button,
-        sdlKeyEvent = KeyEvent.KEYCODE_CTRL_LEFT,
+        sdlKeyEvent = KeyEvent.KEYCODE_ENTER,
         ignoreOutOfBoundsTouchEvents = true,
         consumeTouchEventsByDefault = false
     ),
     SDL3ImageButton(
         "secondary_fire",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.8f,
-        offsetYPercent = 0.45f,
+        offsetXPercent = 0.7f,
+        offsetYPercent = 0.42f,
         sizePercent = 0.08f,
         buttonResId = R.drawable.crossed_pistols,
         sdlKeyEvent = KeyEvent.KEYCODE_CTRL_LEFT,
@@ -290,110 +298,116 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         "next_weapon",
         EngineTypes.UZDoom,
         wheelUp = true,
-        offsetXPercent = 0.85f,
-        offsetYPercent = 0.18f,
-        sizePercent = 0.06f,
+        offsetXPercent = 0.52f,
+        offsetYPercent = 0.855f,
+        sizePercent = 0.058f,
         buttonResId = R.drawable.next_weapon,
     ),
     SDL3MouseWheelButton(
         "prev_weapon",
         EngineTypes.UZDoom,
         wheelUp = false,
-        offsetXPercent = 0.85f,
-        offsetYPercent = 0.32f,
-        sizePercent = 0.06f,
+        offsetXPercent = 0.42f,
+        offsetYPercent = 0.855f,
+        sizePercent = 0.058f,
         buttonResId = R.drawable.prev_weapon,
     ),
     SDL3ImageButton(
         "fly_up",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.94f,
-        offsetYPercent = 0.2f,
-        sizePercent = 0.055f,
+        offsetXPercent = 0.62f,
+        offsetYPercent = 0.3f,
+        sizePercent = 0.05f,
         buttonResId = R.drawable.fly_up,
         sdlKeyEvent = KeyEvent.KEYCODE_PAGE_UP,
-        defaultViewRenderRule = ViewRenderRule.Disable
+        defaultViewRenderRule = ViewRenderRule.Disable,
+        isDeleted = true
     ),
     SDL3ImageButton(
         "fly_down",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.94f,
-        offsetYPercent = 0.37f,
-        sizePercent = 0.055f,
+        offsetXPercent = 0.62f,
+        offsetYPercent = 0.46f,
+        sizePercent = 0.05f,
         buttonResId = R.drawable.fly_down,
         sdlKeyEvent = KeyEvent.KEYCODE_INSERT,
-        defaultViewRenderRule = ViewRenderRule.Disable
+        defaultViewRenderRule = ViewRenderRule.Disable,
+        isDeleted = true
     ),
     SDL3ImageButton(
         "stop_flying",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.94f,
-        offsetYPercent = 0.55f,
-        sizePercent = 0.055f,
+        offsetXPercent = 0.62f,
+        offsetYPercent = 0.62f,
+        sizePercent = 0.05f,
         buttonResId = R.drawable.cancel,
         sdlKeyEvent = KeyEvent.KEYCODE_HOME,
-        defaultViewRenderRule = ViewRenderRule.Disable
+        defaultViewRenderRule = ViewRenderRule.Disable,
+        isDeleted = true
     ),
     SDL3ImageButton(
         "autorun",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.55f,
-        offsetYPercent = 0.85f,
-        sizePercent = 0.06f,
+        offsetXPercent = 0.46f,
+        offsetYPercent = 0.51f,
+        sizePercent = 0.05f,
         sdlKeyEvent = KeyEvent.KEYCODE_CAPS_LOCK,
         buttonResId = R.drawable.run,
+        showInQuickPanel = true
     ),
     SDL3ImageButton(
         "escape",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.99f,
-        offsetYPercent = 0.05f,
-        sizePercent = 0.065f,
+        offsetXPercent = 0.94f,
+        offsetYPercent = 0.03f,
+        sizePercent = 0.05f,
         buttonResId = R.drawable.pause,
         sdlKeyEvent = KeyEvent.KEYCODE_ESCAPE
     ),
     SDL3ImageButton(
         "quick_save",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.75f,
-        offsetYPercent = 0.03f,
+        offsetXPercent = 0.4f,
+        offsetYPercent = 0.27f,
         sizePercent = 0.05f,
         buttonResId = R.drawable.save,
-        sdlKeyEvent = KeyEvent.KEYCODE_F6
+        sdlKeyEvent = KeyEvent.KEYCODE_F6,
+        showInQuickPanel = true
     ),
     SDL3ImageButton(
         "quick_load",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.83f,
-        offsetYPercent = 0.03f,
+        offsetXPercent = 0.46f,
+        offsetYPercent = 0.27f,
         sizePercent = 0.05f,
         buttonResId = R.drawable.load,
-        sdlKeyEvent = KeyEvent.KEYCODE_F9
+        sdlKeyEvent = KeyEvent.KEYCODE_F9,
+        showInQuickPanel = true
     ),
     SDL3ImageButton(
         "use",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.97f,
-        offsetYPercent = 0.7f,
-        sizePercent = 0.06f,
+        offsetXPercent = 0.73f,
+        offsetYPercent = 0.63f,
+        sizePercent = 0.062f,
         buttonResId = R.drawable.use,
         sdlKeyEvent = KeyEvent.KEYCODE_E
     ),
     SDL3ImageButton(
         "automap",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.68f,
-        offsetYPercent = 0.9f,
-        sizePercent = 0.065f,
+        offsetXPercent = 0.87f,
+        offsetYPercent = 0.03f,
+        sizePercent = 0.05f,
         buttonResId = R.drawable.automap,
         sdlKeyEvent = KeyEvent.KEYCODE_TAB
     ),
     SDL3ImageButton(
         "crouch",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.79f,
-        offsetYPercent = 0.9f,
-        sizePercent = 0.055f,
+        offsetXPercent = 0.915f,
+        offsetYPercent = 0.82f,
+        sizePercent = 0.065f,
         buttonResId = R.drawable.crouch,
         sdlKeyEvent = KeyEvent.KEYCODE_X,
         defaultViewRenderRule = ViewRenderRule.Disable
@@ -401,9 +415,9 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
     SDL3ImageButton(
         "jump",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.72f,
-        offsetYPercent = 0.7f,
-        sizePercent = 0.06f,
+        offsetXPercent = 0.925f,
+        offsetYPercent = 0.6f,
+        sizePercent = 0.065f,
         buttonResId = R.drawable.jump,
         sdlKeyEvent = KeyEvent.KEYCODE_SPACE,
         defaultViewRenderRule = ViewRenderRule.Disable
@@ -411,9 +425,9 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
     SDL3ImageButton(
         "weapon_zoom",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.81f,
-        offsetYPercent = 0.7f,
-        sizePercent = 0.05f,
+        offsetXPercent = 0.915f,
+        offsetYPercent = 0.37f,
+        sizePercent = 0.062f,
         buttonResId = R.drawable.zoom,
         sdlKeyEvent = KeyEvent.KEYCODE_Z,
         defaultViewRenderRule = ViewRenderRule.Disable,
@@ -422,9 +436,9 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
     SDL3ImageButton(
         "weapon_reload",
         EngineTypes.UZDoom,
-        offsetXPercent = 0.9f,
-        offsetYPercent = 0.88f,
-        sizePercent = 0.06f,
+        offsetXPercent = 0.73f,
+        offsetYPercent = 0.82f,
+        sizePercent = 0.062f,
         buttonResId = R.drawable.reload_gun,
         sdlKeyEvent = KeyEvent.KEYCODE_R,
         defaultViewRenderRule = ViewRenderRule.Disable
@@ -432,21 +446,30 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
     ShowSDLKeyboardButton(
         KeyboardType.SDL3Keyboard,
         EngineTypes.UZDoom,
-        offsetXPercent = 0.75f,
-        offsetYPercent = 0.15f,
-        sizePercent = 0.08f,
-        buttonResId = R.drawable.keyboard,
-        useReturnButton = true
+        offsetXPercent = 0.69f,
+        offsetYPercent = 0.03f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.keyboard
     ),
     UpdateScreenControlsVisibilityImageButton(
         EngineTypes.UZDoom,
         offsetXPercent = 0.62f,
         offsetYPercent = 0.03f,
-        sizePercent = 0.05f,
+        sizePercent = 0.045f,
         buttonResId = R.drawable.toggles
     )) + selacoButtons(ControlsType.Default, aim = 0.81f to 0.7f, gadget = 0.94f to 0.37f, wheel = 0.94f to 0.55f)
 
 val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
+    SDL3ImageButton(
+        "weapon_wheel",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.88f,
+        offsetYPercent = 0.16f,
+        sizePercent = 0.065f,
+        buttonResId = R.drawable.weapon_wheel,
+        sdlKeyEvent = KeyEvent.KEYCODE_SCROLL_LOCK,
+        controlsType = ControlsType.OnScreenStick
+    ),
     SDL3RadialWheel(
         EngineTypes.UZDoom,
         offsetXPercent = 0.55f,
@@ -712,7 +735,7 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         showInQuickPanel = true,
         controlsType = ControlsType.OnScreenStick
     ),
-    SDL3ConsoleButton(
+    SDL3ImageButton(
         "open_console",
         EngineTypes.UZDoom,
         offsetXPercent = 0.35f,
@@ -723,14 +746,14 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         showInQuickPanel = true,
         controlsType = ControlsType.OnScreenStick
     ),
-    SDL3AttackButton(
+    SDL3ImageButton(
         "attack",
         EngineTypes.UZDoom,
         offsetXPercent = 0.7f,
         offsetYPercent = 0.47f,
         sizePercent = 0.11f,
         buttonResId = R.drawable.attack_button,
-        sdlKeyEvent = KeyEvent.KEYCODE_CTRL_LEFT,
+        sdlKeyEvent = KeyEvent.KEYCODE_ENTER,
         controlsType = ControlsType.OnScreenStick,
         ignoreOutOfBoundsTouchEvents = true,
         consumeTouchEventsByDefault = false
@@ -913,8 +936,7 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         offsetYPercent = 0.15f,
         sizePercent = 0.08f,
         buttonResId = R.drawable.keyboard,
-        controlsType = ControlsType.OnScreenStick,
-        useReturnButton = true
+        controlsType = ControlsType.OnScreenStick
     ),
     UpdateScreenControlsVisibilityImageButton(
         EngineTypes.UZDoom,
@@ -963,7 +985,7 @@ private fun selacoButtons(controlsType: ControlsType, aim: Pair<Float, Float>, g
 // Doom's (and Heretic's, Hexen's, Strife's...) buttons that Selaco has no use for, or whose keys are others there
 private val doomOnlyButtons = setOf("pan", "zoom_in", "zoom_out", "say", "previous_item", "next_item", "drop_item",
     "query_item", "toggle_grid", "toggle_texture", "secondary_fire", "fly_up", "fly_down", "stop_flying", "autorun",
-    "weapon_zoom")
+    "weapon_zoom", "weapon_wheel")
 
 // One layout for UZDoom's games: Selaco is shown its buttons, the Doom games theirs; what they share keeps one place
 fun isUZDoomViewForGame(view: IScreenControlsView, selaco: Boolean): Boolean {
