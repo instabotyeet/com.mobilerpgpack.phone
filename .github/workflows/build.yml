@@ -38,6 +38,11 @@ jobs:
             git -C app/src/main/jni/UZDoom apply --verbose "$patch"
           done
 
+            - name: Update the engine pk3
+        run: |
+          pk3="$GITHUB_WORKSPACE/app/src/main/assets/game_files/uzdoom_dev/uzdoom.pk3"
+          cd app/src/main/jni/UZDoom/wadsrc/static
+          zip "$pk3" menudef.txt sndinfo.txt sounds/hfxhit.wav sounds/hfxkill.wav
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
