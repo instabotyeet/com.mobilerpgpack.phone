@@ -2,7 +2,7 @@ name: Build UZDoom APK
 on:
   workflow_dispatch:
   push:
-    branches: [uzdoom-only]
+    branches: [uzdoom-only, gpt-dynamic-lighting-work]
 
 jobs:
   apk:
@@ -86,7 +86,6 @@ jobs:
         run: ccache --show-stats || true
 
       - name: Save build caches
-        # also after a failed build, so the next one does not start from nothing
         if: always() && steps.cache.outcome == 'success'
         uses: actions/cache/save@v4
         with:
