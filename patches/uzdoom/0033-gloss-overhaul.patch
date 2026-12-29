@@ -1,0 +1,361 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index db1e86d..44c0235 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -319,7 +319,13 @@ void LauncherEnvUniforms(float a[4], float b[4], float c[4], float d[4])
+ // Android launcher: gloss without PBR maps (main.fp), OpenGL renderer
+ CVAR(Bool, r_gloss, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_strength, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_sharpness, 40.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_roughness, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_metallic, 0.1f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_specular, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_dynamic, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_fake, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_max, 0.8f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_antispeckle, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_bump, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_darkdull, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Color, r_gloss_color, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+@@ -329,7 +335,7 @@ CVAR(Float, r_gloss_floors, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_ceilings, 0.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_rim, 0.2f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_round, 3.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_grain, 0.3f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_grain, 0.15f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_angle, 45.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_height, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_wet, 0.3f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+@@ -337,11 +343,11 @@ CVAR(Float, r_gloss_dark, 0.1f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_distance, 1600.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Int, r_gloss_lights, 3, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ 
+-static void LauncherGlossUniforms(float a[4], float b[4], float c[4], float d[4], float e[4])
++static void LauncherGlossUniforms(float a[4], float b[4], float c[4], float d[4], float e[4], float f[4], float g[4])
+ {
+ 	const PalEntry tint((uint32_t)r_gloss_color);
+ 	a[0] = clamp<float>(r_gloss_strength, 0.f, 4.f);
+-	a[1] = clamp<float>(r_gloss_sharpness, 2.f, 200.f);
++	a[1] = clamp<float>(r_gloss_roughness, 0.08f, 1.f);
+ 	a[2] = clamp<float>(r_gloss_bump, 0.f, 6.f);
+ 	a[3] = clamp<float>(r_gloss_darkdull, 0.f, 1.f);
+ 	b[0] = tint.r / 255.f;
+@@ -359,7 +365,13 @@ static void LauncherGlossUniforms(float a[4], float b[4], float c[4], float d[4]
+ 	e[0] = clamp<float>(r_gloss_wet, 0.f, 1.f);
+ 	e[1] = clamp<float>(r_gloss_dark, 0.f, 1.f);
+ 	e[2] = clamp<float>(r_gloss_distance, 128.f, 8192.f);
+-	e[3] = (float)clamp<int>(r_gloss_lights, 1, 3);
++	e[3] = (float)clamp<int>(r_gloss_lights, 0, 3);
++	f[0] = clamp<float>(r_gloss_dynamic, 0.f, 6.f);
++	f[1] = clamp<float>(r_gloss_fake, 0.f, 3.f);
++	f[2] = clamp<float>(r_gloss_metallic, 0.f, 1.f);
++	f[3] = clamp<float>(r_gloss_specular, 0.f, 1.f);
++	g[0] = clamp<float>(r_gloss_max, 0.1f, 3.f);
++	g[1] = clamp<float>(r_gloss_antispeckle, 0.f, 3.f);
+ }
+ 
+ bool FGLRenderState::ApplyShader()
+@@ -460,14 +472,16 @@ bool FGLRenderState::ApplyShader()
+ 		activeShader->muNeonB.Set(neonB);
+ 	}
+ 	activeShader->muNeonA.Set(neonA);
+-	float gloss[5][4] = {};
+-	if (mMist && r_gloss)	// (mMist: the world is being drawn)
++	float gloss[7][4] = {};
++	if (mMist && !mSprite && r_gloss)	// (mMist: the world is being drawn)
+ 	{
+-		LauncherGlossUniforms(gloss[0], gloss[1], gloss[2], gloss[3], gloss[4]);
++		LauncherGlossUniforms(gloss[0], gloss[1], gloss[2], gloss[3], gloss[4], gloss[5], gloss[6]);
+ 		activeShader->muGlossB.Set(gloss[1]);
+ 		activeShader->muGlossC.Set(gloss[2]);
+ 		activeShader->muGlossD.Set(gloss[3]);
+ 		activeShader->muGlossE.Set(gloss[4]);
++		activeShader->muGlossF.Set(gloss[5]);
++		activeShader->muGlossG.Set(gloss[6]);
+ 	}
+ 	activeShader->muGlossA.Set(gloss[0]);
+ 	const float outlineB[4] = { mOutlineGlow, 0.f, 0.f, 0.f };
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index 2952cae..f021c8b 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -625,6 +625,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		uniform vec4 uGlossC;
+ 		uniform vec4 uGlossD;
+ 		uniform vec4 uGlossE;
++		uniform vec4 uGlossF;
++		uniform vec4 uGlossG;
+ 		uniform vec4 uNeonA;
+ 		uniform vec4 uNeonB;
+ 		uniform vec4 uOutlineA;
+@@ -1119,6 +1121,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muGlossC.Init(hShader, "uGlossC");
+ 	muGlossD.Init(hShader, "uGlossD");
+ 	muGlossE.Init(hShader, "uGlossE");
++	muGlossF.Init(hShader, "uGlossF");
++	muGlossG.Init(hShader, "uGlossG");
+ 	muNeonA.Init(hShader, "uNeonA");
+ 	muNeonB.Init(hShader, "uNeonB");
+ 	muOutlineA.Init(hShader, "uOutlineA");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index 7223d93..1e4ea66 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -300,6 +300,8 @@ private:
+ 	FBufferedUniform4f muGlossC;
+ 	FBufferedUniform4f muGlossD;
+ 	FBufferedUniform4f muGlossE;
++	FBufferedUniform4f muGlossF;
++	FBufferedUniform4f muGlossG;
+ 	FBufferedUniform4f muOutlineA;
+ 	FBufferedUniform4f muOutlineB;
+ 	FBufferedUniform4f muGhostA;
+diff --git a/src/common/rendering/hwrenderer/data/hw_renderstate.h b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+index e19db5c..e78b02e 100644
+--- a/src/common/rendering/hwrenderer/data/hw_renderstate.h
++++ b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+@@ -480,6 +480,15 @@ public:
+ 		mPuddle = on;
+ 	}
+ 
++	// a sprite is being drawn: it has no surface for the gloss (the normal left from the last wall says otherwise)
++	bool mSprite = false;
++	void SetSprite(bool on)
++	{
++		if (on == mSprite) return;
++		if (mPendingBatches) FlushBatches(BB_Immediate);
++		mSprite = on;
++	}
++
+ 	// a sprite frame the game draws full bright, for the neon glow
+ 	bool mNeonBright = false;
+ 	void SetNeonBright(bool on)
+diff --git a/src/rendering/hwrenderer/scene/hw_sprites.cpp b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+index 3a779b4..decb540 100644
+--- a/src/rendering/hwrenderer/scene/hw_sprites.cpp
++++ b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+@@ -152,6 +152,7 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 	bool foglayer = false;
+ 	int rel = fullbright ? 0 : getExtraLight();
+ 	auto &vp = di->Viewpoint;
++	state.SetSprite(true);
+ 	state.SetNeonBright(fullbright && !di->isFullbrightScene());
+ 	LauncherOutline(state, actor, vp.Pos);
+ 
+@@ -441,6 +442,7 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 	state.SetDynLight(0, 0, 0);
+ 	state.SetLightProbe(0, 0, 0);
+ 	state.SetNeonBright(false);
++	state.SetSprite(false);
+ 	state.SetOutline(0.f, 0.f, 0.f, 0.f, 0.f);
+ }
+ 
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index 70cf184..ed9378f 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -3374,23 +3374,37 @@ OptionMenu "GlossOptions" protected
+ {
+ 	Title "GLOSS SHADER (OpenGL)"
+ 	Option "Gloss shader", "r_gloss", "OnOff"
++	StaticText " "
++	StaticText "Material", 1
+ 	Slider "Strength", "r_gloss_strength", 0, 4, 0.1, 1
+-	Slider "Sharpness (higher = smaller spot)", "r_gloss_sharpness", 4, 160, 4, 0
+-	Slider "Bump depth", "r_gloss_bump", 0, 6, 0.25, 2
+-	Slider "Bevel roundness", "r_gloss_round", 0, 5, 0.25, 2
+-	Slider "Fine grain", "r_gloss_grain", 0, 2, 0.1, 1
+-	Slider "Dull dark parts", "r_gloss_darkdull", 0, 1, 0.1, 1
++	Slider "Roughness (low = sharp, wet)", "r_gloss_roughness", 0.1, 1, 0.05, 2
++	Slider "Metallic", "r_gloss_metallic", 0, 1, 0.05, 2
++	Slider "Specular", "r_gloss_specular", 0, 1, 0.05, 2
+ 	ColorPicker "Shine colour", "r_gloss_color"
+ 	Slider "Take surface colour", "r_gloss_tint", 0, 1, 0.1, 1
+ 	Slider "Edge shine", "r_gloss_rim", 0, 2, 0.1, 1
+ 	Slider "Wet darkening", "r_gloss_wet", 0, 1, 0.1, 1
+-	Slider "Shine in dark rooms", "r_gloss_dark", 0, 1, 0.05, 2
++	Slider "Dull dark parts", "r_gloss_darkdull", 0, 1, 0.1, 1
++	StaticText " "
++	StaticText "Surface bumps", 1
++	Slider "Bump depth", "r_gloss_bump", 0, 6, 0.25, 2
++	Slider "Bevel roundness", "r_gloss_round", 0, 5, 1, 0
++	Slider "Fine grain", "r_gloss_grain", 0, 2, 0.05, 2
++	Slider "Remove sparkles", "r_gloss_antispeckle", 0, 3, 0.25, 2
++	Slider "Brightest shine", "r_gloss_max", 0.1, 3, 0.1, 1
++	StaticText " "
++	StaticText "Lights", 1
++	Slider "Real lights (torch, fireball...)", "r_gloss_dynamic", 0, 6, 0.25, 2
++	Slider "Fake lights", "r_gloss_fake", 0, 3, 0.05, 2
++	Slider "Number of fake lights", "r_gloss_lights", 0, 3, 1, 0
++	Slider "Fake light direction", "r_gloss_angle", 0, 360, 15, 0
++	Slider "Fake light height", "r_gloss_height", -1, 3, 0.2, 1
++	Slider "Fake shine in dark rooms", "r_gloss_dark", 0, 1, 0.05, 2
++	StaticText " "
++	StaticText "Where", 1
+ 	Slider "Walls", "r_gloss_walls", 0, 1, 0.1, 1
+ 	Slider "Floors", "r_gloss_floors", 0, 1, 0.1, 1
+ 	Slider "Ceilings", "r_gloss_ceilings", 0, 1, 0.1, 1
+-	Slider "Number of lights", "r_gloss_lights", 1, 3, 1, 0
+-	Slider "Light direction", "r_gloss_angle", 0, 360, 15, 0
+-	Slider "Light height", "r_gloss_height", -1, 3, 0.2, 1
+ 	Slider "Fade out distance", "r_gloss_distance", 256, 6144, 256, 0
+ }
+ 
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 9888d92..df9b456 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -1044,22 +1044,50 @@ vec4 applyPuddle(vec4 color)
+ #endif
+ 
+ #ifndef DIRECT_COPY
+-// Gloss: a wet, plastic shine made from the plain texture, no PBR maps needed.
+-// uGlossA: strength (0 = off), sharpness, bump depth, how much dark parts are left dull.
++// Gloss: a specular layer (GGX, the model Blender and Unreal use) made from the plain texture, no PBR maps needed.
++// uGlossA: strength (0 = off), roughness, bump depth, how much dark parts are left dull.
+ // uGlossB: colour, how much of the surface's own colour it takes.
+ // uGlossC: walls, floors, ceilings, rim shine.
+-// uGlossD: bevel roundness, fine grain, light angle, light height.
+-// uGlossE: wet darkening, shine in the dark, fade distance, number of lights.
+-float glossHeight(vec2 uv, float bias)
++// uGlossD: bevel roundness, fine grain, fake light angle, fake light height.
++// uGlossE: wet darkening, shine in the dark, fade distance, number of fake lights.
++// uGlossF: map (dynamic) light strength, fake light strength, metallic, specular.
++// uGlossG: brightest shine, anti speckle.
++
++// height from brightness, filtered by hand: the game's textures are unfiltered and would give hard steps
++float glossHeight(vec2 uv, float lod)
++{
++	vec2 size = vec2(textureSize(tex, int(lod)));
++	vec2 p = uv * size - 0.5;
++	vec2 f = fract(p);
++	vec2 base = (floor(p) + 0.5) / size;
++	vec2 one = 1.0 / size;
++	const vec3 W = vec3(0.299, 0.587, 0.114);
++	float a = dot(textureLod(tex, base, lod).rgb, W);
++	float b = dot(textureLod(tex, base + vec2(one.x, 0.0), lod).rgb, W);
++	float c = dot(textureLod(tex, base + vec2(0.0, one.y), lod).rgb, W);
++	float d = dot(textureLod(tex, base + one, lod).rgb, W);
++	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
++}
++
++vec2 glossSlope(vec2 uv, float lod)
+ {
+-	return dot(texture(tex, uv, bias).rgb, vec3(0.299, 0.587, 0.114));
++	vec2 d = 1.0 / vec2(textureSize(tex, int(lod)));
++	return vec2(glossHeight(uv + vec2(d.x, 0.0), lod) - glossHeight(uv - vec2(d.x, 0.0), lod),
++		glossHeight(uv + vec2(0.0, d.y), lod) - glossHeight(uv - vec2(0.0, d.y), lod));
+ }
+ 
+-vec2 glossSlope(vec2 uv, float bias, vec2 texel)
++// one light: Cook-Torrance with a GGX distribution, Smith visibility and Schlick Fresnel
++vec3 glossLight(vec3 N, vec3 V, vec3 L, float NdotV, float a2, vec3 F0)
+ {
+-	vec2 d = texel * exp2(bias);
+-	return vec2(glossHeight(uv + vec2(d.x, 0.0), bias) - glossHeight(uv - vec2(d.x, 0.0), bias),
+-		glossHeight(uv + vec2(0.0, d.y), bias) - glossHeight(uv - vec2(0.0, d.y), bias));
++	float NdotL = dot(N, L);
++	if (NdotL <= 0.0) return vec3(0.0);
++	vec3 H = normalize(L + V);
++	float NdotH = max(dot(N, H), 0.0);
++	float t = NdotH * NdotH * (a2 - 1.0) + 1.0;
++	float D = a2 / max(t * t, 1e-6);	// (times pi)
++	float vis = 0.5 / max(NdotL * sqrt(NdotV * NdotV * (1.0 - a2) + a2) + NdotV * sqrt(NdotL * NdotL * (1.0 - a2) + a2), 1e-4);
++	vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);
++	return F * (D * vis * NdotL);
+ }
+ 
+ vec4 applyGloss(vec4 color, Material material)
+@@ -1086,22 +1114,29 @@ vec4 applyGloss(vec4 color, Material material)
+ 	B *= scale;
+ 
+ 	// bright stands out, dark seams sink: a wide slope rounds the blocks, a narrow one gives grain
+-	vec2 texel = 1.0 / vec2(textureSize(tex, 0));
+-	vec2 slope = glossSlope(vTexCoord.st, uGlossD.x, texel) + glossSlope(vTexCoord.st, 0.0, texel) * uGlossD.y;
+-	vec3 Nn = normalize(N - (T * slope.x + B * slope.y) * uGlossA.z);
+-
+-	float shine = 0.0;
+-	for (int i = 0; i < 3; i++)
+-	{
+-		if (float(i) >= uGlossE.w) break;
+-		float a = uGlossD.z + float(i) * 2.0944;
+-		vec3 L = normalize(vec3(cos(a), uGlossD.w, sin(a)));
+-		vec3 H = normalize(L + V);
+-		shine += pow(max(dot(Nn, H), 0.0), uGlossA.y) * step(0.0, dot(N, L) + 0.35);
+-	}
+-	float rim = pow(1.0 - max(dot(Nn, V), 0.0), 4.0) * uGlossC.w;
++	vec2 size = vec2(textureSize(tex, 0));
++	vec2 s1 = u1 * size, s2 = u2 * size;
++	float lod = max(0.5 * log2(max(max(dot(s1, s1), dot(s2, s2)), 1e-8)), 0.0);	// texels per pixel
++	float top = floor(log2(max(size.x, size.y)));
++	vec2 slope = glossSlope(vTexCoord.st, clamp(floor(lod + 0.5) + uGlossD.x, 0.0, top));
++	// grain smaller than a pixel would only sparkle: it goes away with distance
++	float grain = uGlossD.y * (1.0 - clamp(lod, 0.0, 1.0));
++	if (grain > 0.0) slope += glossSlope(vTexCoord.st, 0.0) * grain;
++	slope *= uGlossA.z;
++	slope /= 1.0 + length(slope) * 0.35;
++	vec3 Nn = normalize(N - (T * slope.x + B * slope.y));
++
++	// where the normal changes fast from pixel to pixel, widen the highlight instead of letting it flicker
++	float roughness = uGlossA.y;
++	float a = roughness * roughness;
++	vec3 nx = dFdx(Nn), ny = dFdy(Nn);
++	float a2 = clamp(a * a + min((dot(nx, nx) + dot(ny, ny)) * uGlossG.y, 0.4), 0.0005, 1.0);
+ 
+ 	vec3 base = material.Base.rgb;
++	float metal = uGlossF.z;
++	vec3 F0 = mix(vec3(uGlossF.w * 0.08), base, metal);
++	float NdotV = max(dot(Nn, V), 0.05);
++
+ 	float lum = dot(base, vec3(0.299, 0.587, 0.114));
+ 	float polish = mix(1.0, smoothstep(0.02, 0.45, lum), uGlossA.w);
+ 
+@@ -1112,11 +1147,45 @@ vec4 applyGloss(vec4 color, Material material)
+ 	float room = mix(uGlossE.y, 1.0, clamp(level, 0.0, 1.0));
+ 
+ 	vec3 own = base / max(max(base.r, max(base.g, base.b)), 0.001);
+-	vec3 tint = uGlossB.rgb * mix(vec3(1.0), own, uGlossB.w) * lightColor;
++	vec3 tint = uGlossB.rgb * mix(vec3(1.0), own, uGlossB.w);
++
++	// fake lights, for rooms without any real one
++	vec3 shine = vec3(0.0);
++	for (int i = 0; i < 3; i++)
++	{
++		if (float(i) >= uGlossE.w) break;
++		float ang = uGlossD.z + float(i) * 2.0944;
++		vec3 L = normalize(vec3(cos(ang), uGlossD.w, sin(ang)));
++		shine += glossLight(Nn, V, L, NdotV, a2, F0) * step(0.0, dot(N, L) + 0.35);
++	}
++	shine *= uGlossF.y * room * lightColor;
++
++	// the map's own dynamic lights: torches, plasma, fireballs, muzzle flashes
++	if (uGlossF.x > 0.0 && uLightIndex >= 0)
++	{
++		ivec4 range = CLAMP_LIGHT_RANGE(ivec4(lights[uLightIndex]) + ivec4(uLightIndex + 1));
++		vec3 dyn = vec3(0.0);
++		for (int i = range.x; i < range.w; i += 4)
++		{
++			if (i >= range.y && i < range.z) continue;	// darkening lights
++			vec4 pos = lights[i];
++			vec3 toLight = pos.xyz - pixelpos.xyz;
++			float d = length(toLight);
++			// a highlight reaches further than the light's glow does
++			float reach = clamp(1.0 - d / max(pos.w * 1.5, 1.0), 0.0, 1.0);
++			if (reach <= 0.0 || dot(N, toLight) <= 0.0) continue;
++			dyn += lights[i + 1].rgb * glossLight(Nn, V, toLight / max(d, 0.001), NdotV, a2, F0) * reach;
++		}
++		shine += dyn * uGlossF.x * 3.0;
++	}
++
++	float rim = pow(1.0 - NdotV, 4.0) * uGlossC.w * room;
+ 
+ 	float amount = surface * fade;
+-	color.rgb *= 1.0 - uGlossE.x * 0.6 * amount;
+-	color.rgb += tint * (shine * uGlossA.x + rim * min(uGlossA.x, 1.0)) * polish * room * amount;
++	color.rgb *= 1.0 - max(uGlossE.x * 0.6, metal * 0.45) * amount;
++	vec3 add = tint * (shine * 2.5 + rim * lightColor) * uGlossA.x * polish;
++	add = add / (1.0 + add / uGlossG.x);	// soft limit: no white blobs
++	color.rgb += add * amount;
+ 	return color;
+ }
+ #endif
