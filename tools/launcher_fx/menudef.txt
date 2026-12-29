@@ -122,6 +122,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "PBR reflection...", "LauncherEnvMenu"
 	Submenu "Floor reflections...", "LauncherFloorMenu"
 	Submenu "Moving fog...", "LauncherMistMenu"
+	Submenu "Water puddles...", "LauncherPuddleMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
 	StaticText " "
@@ -463,4 +464,24 @@ OptionMenu "LauncherMistMenu"
 	Slider "Thickest it gets", "r_mist_max", 0.1, 1.0, 0.05, 2
 	ColorPicker "Colour", "r_mist_color"
 	Slider "Darker in dark rooms", "r_mist_light", 0.0, 1.0, 0.05, 2
+}
+
+OptionMenu "LauncherPuddleMenu"
+{
+	Title "Water puddles"
+	Option "Water puddles", "r_puddle", "OnOff"
+	StaticText "Pantulan sebenar. FPS boleh turun."
+	Slider "Range", "lfx_refl_range", 128.0, 2048.0, 64.0, 0
+	StaticText "Kecilkan kalau lag."
+	StaticText " "
+	Slider "How much water", "r_puddle_amount", 0.0, 1.0, 0.05, 2
+	Slider "Puddle size", "r_puddle_size", 0.2, 6.0, 0.2, 1
+	Slider "Edge softness", "r_puddle_edge", 0.01, 0.25, 0.01, 2
+	Slider "Reflection strength", "r_puddle_strength", 0.1, 1.0, 0.05, 2
+	Slider "Wet shine on dry floor", "r_puddle_wet", 0.0, 1.0, 0.05, 2
+	StaticText " "
+	Slider "Rain drop ripples", "r_puddle_ripple", 0.0, 2.0, 0.1, 1
+	Slider "Ripple speed", "r_puddle_speed", 0.0, 4.0, 0.1, 1
+	Slider "Water darkness", "r_puddle_dark", 0.0, 1.0, 0.05, 2
+	ColorPicker "Water colour", "r_puddle_color"
 }

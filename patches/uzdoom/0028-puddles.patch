@@ -1,0 +1,180 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index 6c7ea5a..a563cac 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -131,6 +131,35 @@ CVAR(Float, r_mist_clear, 96.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Int, r_mist_quality, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ 
+ 
++// Puddles: the reflective floor mirrors only where the water lies.
++CVAR(Bool, r_puddle, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_puddle_strength, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// read by the launcher's scripts
++CVAR(Float, r_puddle_amount, 0.45f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_puddle_size, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_puddle_edge, 0.05f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_puddle_wet, 0.1f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_puddle_ripple, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_puddle_speed, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_puddle_dark, 0.45f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Color, r_puddle_color, 0x1c2a38, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
++static void LauncherPuddleUniforms(float a[4], float b[4], float c[4])
++{
++	const PalEntry tint((uint32_t)r_puddle_color);
++	a[0] = 1.f;
++	a[1] = clamp<float>(r_puddle_amount, 0.f, 1.f);
++	a[2] = 1.f / clamp<float>(r_puddle_size, 0.2f, 6.f);
++	a[3] = clamp<float>(r_puddle_ripple, 0.f, 2.f);
++	b[0] = tint.r / 255.f;
++	b[1] = tint.g / 255.f;
++	b[2] = tint.b / 255.f;
++	b[3] = clamp<float>(r_puddle_dark, 0.f, 1.f);
++	c[0] = (float)fmod((double)screen->FrameTime / 1000. * clamp<float>(r_puddle_speed, 0.f, 4.f), 1000.);
++	c[1] = clamp<float>(r_puddle_edge, 0.005f, 0.3f);
++	c[2] = clamp<float>(r_puddle_wet, 0.f, 1.f);
++	c[3] = 0.f;
++}
++
+ static void LauncherMistUniforms(float a[4], float b[4], float c[4], float d[4], float e[4])
+ {
+ 	const PalEntry tint((uint32_t)r_mist_color);
+@@ -269,6 +298,14 @@ bool FGLRenderState::ApplyShader()
+ 		activeShader->muMistD.Set(mistD);
+ 	}
+ 	activeShader->muMistE.Set(mistE);
++	float pudA[4] = {}, pudB[4], pudC[4];
++	if (mPuddle && r_puddle)
++	{
++		LauncherPuddleUniforms(pudA, pudB, pudC);
++		activeShader->muPudB.Set(pudB);
++		activeShader->muPudC.Set(pudC);
++	}
++	activeShader->muPudA.Set(pudA);
+ 	activeShader->muGhostA.Set(mGhostPlayer);
+ 	activeShader->muGhostB.Set(ghost);
+ 	activeShader->muAddColor.Set(mStreamData.uAddColor);
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index 3e0ed0b..4bad27d 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -617,6 +617,9 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		uniform vec4 uMistC;
+ 		uniform vec4 uMistD;
+ 		uniform vec4 uMistE;
++		uniform vec4 uPudA;
++		uniform vec4 uPudB;
++		uniform vec4 uPudC;
+ 		uniform vec4 uGhostA;
+ 		uniform vec4 uGhostB;
+ 
+@@ -1099,6 +1102,9 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muMistC.Init(hShader, "uMistC");
+ 	muMistD.Init(hShader, "uMistD");
+ 	muMistE.Init(hShader, "uMistE");
++	muPudA.Init(hShader, "uPudA");
++	muPudB.Init(hShader, "uPudB");
++	muPudC.Init(hShader, "uPudC");
+ 	muGhostA.Init(hShader, "uGhostA");
+ 	muGhostB.Init(hShader, "uGhostB");
+ 	muAddColor.Init(hShader, "uAddColor");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index 7391230..de9136d 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -290,6 +290,9 @@ private:
+ 	FBufferedUniform4f muMistC;
+ 	FBufferedUniform4f muMistD;
+ 	FBufferedUniform4f muMistE;
++	FBufferedUniform4f muPudA;
++	FBufferedUniform4f muPudB;
++	FBufferedUniform4f muPudC;
+ 	FBufferedUniform4f muGhostA;
+ 	FBufferedUniform4f muGhostB;
+ 	FBufferedUniform1f muTimer;
+diff --git a/src/common/rendering/hwrenderer/data/hw_renderstate.h b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+index 192b927..768b963 100644
+--- a/src/common/rendering/hwrenderer/data/hw_renderstate.h
++++ b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+@@ -471,6 +471,15 @@ public:
+ 		mMist = on;
+ 	}
+ 
++	// the floor being drawn is a mirror that shows in puddles only
++	bool mPuddle = false;
++	void SetPuddle(bool on)
++	{
++		if (on == mPuddle) return;
++		if (mPendingBatches) FlushBatches(BB_Immediate);
++		mPuddle = on;
++	}
++
+ 	void SetGhostMode(int mode)
+ 	{
+ 		if (mode == mGhostMode) return;
+diff --git a/src/rendering/hwrenderer/scene/hw_flats.cpp b/src/rendering/hwrenderer/scene/hw_flats.cpp
+index e94b0d8..4f8d95f 100644
+--- a/src/rendering/hwrenderer/scene/hw_flats.cpp
++++ b/src/rendering/hwrenderer/scene/hw_flats.cpp
+@@ -370,6 +370,7 @@ void HWFlat::DrawFlat(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 	}
+ 	else
+ 	{
++		state.SetPuddle(!ceiling && sector->GetReflect(sector_t::floor) > 0.f);
+ 		state.SetRenderStyle(renderstyle);
+ 		if (!texture || !texture->isValid())
+ 		{
+@@ -387,6 +388,7 @@ void HWFlat::DrawFlat(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 			DrawSubsectors(di, state);
+ 			state.EnableTextureMatrix(false);
+ 		}
++		state.SetPuddle(false);
+ 		state.SetRenderStyle(DefaultRenderStyle());
+ 	}
+ 	state.SetObjectColor(0xffffffff);
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index af41ae9..a82166d 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -938,6 +938,34 @@ vec4 applyMist(vec4 color)
+ 	if (uMistE.z > 0.5) return vec4(color.rgb * (1.0 - amount), color.a);
+ 	return vec4(mix(color.rgb, uMistB.rgb, amount), color.a);
+ }
++
++// Puddles on a mirror floor. The mirrored scene is already behind this surface: where the floor is dry it is
++// made solid again, in the water it stays see-through by the sector's reflectivity.
++// uPudA: on, how much water, 1 / puddle size, ripples. uPudB: water colour, darkening.
++// uPudC: time, edge softness, reflection left on the dry floor.
++vec4 applyPuddle(vec4 color)
++{
++	vec2 at = pixelpos.xz;
++	float n = mistNoise(vec3(at * uPudA.z / 110.0, 0.5)) * 0.72 + mistNoise(vec3(at * uPudA.z / 37.0, 7.5)) * 0.28;
++	float level = mix(0.82, 0.18, uPudA.y);
++	float water = uPudA.y <= 0.0 ? 0.0 : smoothstep(level - uPudC.y, level + uPudC.y, n);
++
++	// drops: one spreading ring at a time in every square of floor
++	vec2 cell = floor(at / 40.0);
++	float seed = mistHash(vec3(cell, 3.0));
++	float age = fract(uPudC.x * 0.8 + seed * 7.0);
++	vec2 centre = (cell + 0.25 + 0.5 * vec2(seed, mistHash(vec3(cell, 11.0)))) * 40.0;
++	float away = distance(at, centre) - age * 10.0;
++	float ring = exp(-away * away * 0.9) * (1.0 - age) * water * uPudA.w;
++
++	float solid = min(1.0, color.a / max(vColor.a, 0.001));
++	color.a = clamp(mix(solid, color.a, max(water, uPudC.z)) - ring * 0.2, 0.0, 1.0);
++	// wet ground is darker, the rim of a puddle darkest
++	vec3 wet = mix(color.rgb, uPudB.rgb, uPudB.w * 0.5) * (1.0 - uPudB.w * 0.5);
++	float rim = water * (1.0 - water) * 4.0;
++	color.rgb = mix(color.rgb, wet, water) * (1.0 - 0.25 * rim) + vec3(ring * 0.35);
++	return color;
++}
+ #endif
+ 
+ void main()
+@@ -1031,6 +1059,7 @@ void main()
+ 			frag = vec4(uFogColor.rgb, (1.0 - fogfactor) * frag.a * 0.75 * vColor.a);
+ 		}
+ #endif
++		if (uPudA.x > 0.5) frag = applyPuddle(frag);
+ 		if (uMistE.x > 0.5) frag = applyMist(frag);
+ 	}
+ 	else // simple 2D (uses the fog color to add a color overlay)

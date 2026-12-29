@@ -289,18 +289,22 @@ class LauncherEffectsHandler : StaticEventHandler
 	bool reflecting;
 	private void UpdateReflections()
 	{
-		bool on = CVar.FindCVar("lfx_refl").GetBool();
+		let water = CVar.FindCVar("r_puddle");	// puddles are mirrors too
+		bool puddles = water && water.GetBool();
+		bool on = puddles || CVar.FindCVar("lfx_refl").GetBool();
 		if (!on && !reflecting) return;
 		reflecting = on;
 		PlayerPawn mo = players[consoleplayer].mo;
 		if (!mo) return;
 
-		double strength = CVar.FindCVar("lfx_refl_strength").GetFloat();
+		double strength = CVar.FindCVar(puddles ? "r_puddle_strength" : "lfx_refl_strength").GetFloat();
 		double range = CVar.FindCVar("lfx_refl_range").GetFloat();
 		for (int i = 0; i < level.Sectors.Size(); i++)
 		{
 			Sector sec = level.Sectors[i];
 			bool near = on && (sec == mo.CurSector || (sec.centerspot - mo.pos.xy).Length() <= range);
+			// no puddles on slime and lava
+			if (puddles && sec.damageamount > 0) near = false;
 			sec.SetPlaneReflectivity(Sector.floor, near ? strength : 0);
 		}
 	}
