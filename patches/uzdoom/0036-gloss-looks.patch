@@ -1,0 +1,188 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index b2f8680..dbbe47f 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -16,6 +16,7 @@
+ */
+ 
+ 
++#include "c_dispatch.h"
+ #include "gl_system.h"
+ #include "gl_interface.h"
+ #include "hw_cvars.h"
+@@ -326,6 +327,10 @@ CVAR(Float, r_gloss_dynamic, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_fake, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_max, 0.8f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_antispeckle, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_clearcoat, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_gloss_cracks, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Bool, r_gloss_pbr, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// also on textures that have PBR maps
++CVAR(String, r_gloss_mine, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// the look the user saved
+ CVAR(Float, r_gloss_bump, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_darkdull, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Color, r_gloss_color, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+@@ -343,6 +348,69 @@ CVAR(Float, r_gloss_dark, 0.1f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_gloss_distance, 1600.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Int, r_gloss_lights, 3, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ 
++// what a look is made of; presets and "save my look" work on these
++static const char* const LauncherGlossNames[] = {
++	"r_gloss_strength", "r_gloss_roughness", "r_gloss_metallic", "r_gloss_specular", "r_gloss_color", "r_gloss_tint",
++	"r_gloss_rim", "r_gloss_wet", "r_gloss_darkdull", "r_gloss_bump", "r_gloss_round", "r_gloss_grain",
++	"r_gloss_antispeckle", "r_gloss_max", "r_gloss_dynamic", "r_gloss_fake", "r_gloss_lights", "r_gloss_angle",
++	"r_gloss_height", "r_gloss_dark", "r_gloss_walls", "r_gloss_floors", "r_gloss_ceilings", "r_gloss_distance",
++	"r_gloss_clearcoat", "r_gloss_cracks"
++};
++
++static void LauncherGlossSet(const char* name, const char* value)
++{
++	FBaseCVar* cvar = FindCVar(name, nullptr);
++	if (cvar == nullptr) return;
++	UCVarValue v;
++	v.String = value;
++	cvar->SetGenericRep(v, CVAR_String);
++}
++
++CCMD(r_gloss_save)
++{
++	FString all;
++	for (const char* name : LauncherGlossNames)
++	{
++		FBaseCVar* cvar = FindCVar(name, nullptr);
++		if (cvar != nullptr) all.AppendFormat("%s=%s;", name, cvar->GetGenericRep(CVAR_String).String);
++	}
++	r_gloss_mine = all.GetChars();
++	Printf("Gloss: your look is saved.\n");
++}
++
++CCMD(r_gloss_load)
++{
++	const FString all = *r_gloss_mine;
++	if (all.IsEmpty()) { Printf("Gloss: nothing saved yet.\n"); return; }
++	for (const FString& pair : all.Split(";", FString::TOK_SKIPEMPTY))
++	{
++		const auto at = pair.IndexOf('=');
++		if (at > 0) LauncherGlossSet(pair.Left(at).GetChars(), pair.Mid(at + 1).GetChars());
++	}
++}
++
++// 0 standard, 1 wet, 2 metal, 3 polished, 4 soft
++CCMD(r_gloss_preset)
++{
++	if (argv.argc() < 2) return;
++	const int which = atoi(argv[1]);
++	for (const char* name : LauncherGlossNames)
++	{
++		FBaseCVar* cvar = FindCVar(name, nullptr);
++		if (cvar != nullptr) cvar->ResetToDefault();
++	}
++	static const char* const looks[][12] = {
++		{ nullptr },
++		{ "r_gloss_roughness", "0.18", "r_gloss_wet", "0.55", "r_gloss_clearcoat", "0.6", "r_gloss_floors", "1", "r_gloss_cracks", "0.3", nullptr },
++		{ "r_gloss_roughness", "0.3", "r_gloss_metallic", "0.8", "r_gloss_tint", "0.8", "r_gloss_strength", "1.3", "r_gloss_cracks", "0.4", nullptr },
++		{ "r_gloss_roughness", "0.22", "r_gloss_clearcoat", "0.35", "r_gloss_bump", "0.75", "r_gloss_grain", "0", "r_gloss_wet", "0.1", nullptr },
++		{ "r_gloss_roughness", "0.6", "r_gloss_strength", "0.7", "r_gloss_wet", "0.1", "r_gloss_rim", "0.1", "r_gloss_cracks", "0.25", nullptr },
++	};
++	if (which < 0 || which >= int(sizeof(looks) / sizeof(looks[0]))) return;
++	for (int i = 0; i < 11 && looks[which][i] != nullptr; i += 2) LauncherGlossSet(looks[which][i], looks[which][i + 1]);
++	r_gloss = true;
++}
++
+ static void LauncherGlossUniforms(float a[4], float b[4], float c[4], float d[4], float e[4], float f[4], float g[4])
+ {
+ 	const PalEntry tint((uint32_t)r_gloss_color);
+@@ -372,6 +440,9 @@ static void LauncherGlossUniforms(float a[4], float b[4], float c[4], float d[4]
+ 	f[3] = clamp<float>(r_gloss_specular, 0.f, 1.f);
+ 	g[0] = clamp<float>(r_gloss_max, 0.1f, 3.f);
+ 	g[1] = clamp<float>(r_gloss_antispeckle, 0.f, 3.f);
++	g[2] = clamp<float>(r_gloss_clearcoat, 0.f, 2.f);
++	g[3] = clamp<float>(r_gloss_cracks, 0.f, 1.f);
++	if (r_gloss_pbr) g[0] = -g[0];	// the sign tells the shader that PBR surfaces take the gloss too
+ }
+ 
+ bool FGLRenderState::ApplyShader()
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index ed9378f..9a02a88 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -3374,6 +3374,16 @@ OptionMenu "GlossOptions" protected
+ {
+ 	Title "GLOSS SHADER (OpenGL)"
+ 	Option "Gloss shader", "r_gloss", "OnOff"
++	Option "Gloss on PBR textures", "r_gloss_pbr", "OnOff"
++	StaticText " "
++	StaticText "One tap looks", 1
++	SafeCommand "Standard", "r_gloss_preset 0", "Replace your gloss settings? Save them first."
++	SafeCommand "Wet", "r_gloss_preset 1", "Replace your gloss settings? Save them first."
++	SafeCommand "Metal", "r_gloss_preset 2", "Replace your gloss settings? Save them first."
++	SafeCommand "Polished", "r_gloss_preset 3", "Replace your gloss settings? Save them first."
++	SafeCommand "Soft", "r_gloss_preset 4", "Replace your gloss settings? Save them first."
++	Command "Save my look", "r_gloss_save"
++	SafeCommand "Load my look", "r_gloss_load", "Replace the current gloss settings?"
+ 	StaticText " "
+ 	StaticText "Material", 1
+ 	Slider "Strength", "r_gloss_strength", 0, 4, 0.1, 1
+@@ -3385,6 +3395,8 @@ OptionMenu "GlossOptions" protected
+ 	Slider "Edge shine", "r_gloss_rim", 0, 2, 0.1, 1
+ 	Slider "Wet darkening", "r_gloss_wet", 0, 1, 0.1, 1
+ 	Slider "Dull dark parts", "r_gloss_darkdull", 0, 1, 0.1, 1
++	Slider "Clear coat (water on top)", "r_gloss_clearcoat", 0, 2, 0.1, 1
++	Slider "Shadow in cracks", "r_gloss_cracks", 0, 1, 0.05, 2
+ 	StaticText " "
+ 	StaticText "Surface bumps", 1
+ 	Slider "Bump depth", "r_gloss_bump", 0, 6, 0.25, 2
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 2aa1191..b74d59b 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -1051,7 +1051,7 @@ vec4 applyPuddle(vec4 color)
+ // uGlossD: bevel roundness, fine grain, fake light angle, fake light height.
+ // uGlossE: wet darkening, shine in the dark, fade distance, number of fake lights.
+ // uGlossF: map (dynamic) light strength, fake light strength, metallic, specular.
+-// uGlossG: brightest shine, anti speckle.
++// uGlossG: brightest shine (negative: on PBR surfaces too), anti speckle, clear coat, shadow in the cracks.
+ 
+ // height from brightness, filtered by hand: the game's textures are unfiltered and would give hard steps
+ float glossHeight(vec2 uv, float lod)
+@@ -1087,12 +1087,23 @@ vec3 glossLight(vec3 N, vec3 V, vec3 L, float NdotV, float a2, vec3 F0)
+ 	float D = a2 / max(t * t, 1e-6);	// (times pi)
+ 	float vis = 0.5 / max(NdotL * sqrt(NdotV * NdotV * (1.0 - a2) + a2) + NdotV * sqrt(NdotL * NdotL * (1.0 - a2) + a2), 1e-4);
+ 	vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);
+-	return F * (D * vis * NdotL);
++	vec3 spec = F * (D * vis * NdotL);
++	if (uGlossG.z > 0.0)	// a thin, sharp second layer, like water or varnish on top
++	{
++		float c2 = max(a2 * 0.12, 0.002);
++		float ct = NdotH * NdotH * (c2 - 1.0) + 1.0;
++		float coat = c2 / max(ct * ct, 1e-6) * (0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0));
++		spec += vec3(coat * vis * NdotL * uGlossG.z);
++	}
++	return spec;
+ }
+ 
+ vec4 applyGloss(vec4 color, Material material)
+ {
+ 	if (dot(vWorldNormal.xyz, vWorldNormal.xyz) < 0.5) return color;	// sprites
++#if defined(PBR)
++	if (uGlossG.x > 0.0) return color;	// PBR surfaces have their own reflection
++#endif
+ 	vec3 N = normalize(vWorldNormal.xyz);
+ 	float surface = N.y > 0.7 ? uGlossC.y : (N.y < -0.7 ? uGlossC.z : uGlossC.x);
+ 	if (surface <= 0.0) return color;
+@@ -1184,7 +1195,15 @@ vec4 applyGloss(vec4 color, Material material)
+ 	float amount = surface * fade;
+ 	color.rgb *= 1.0 - max(uGlossE.x * 0.6, metal * 0.45) * amount;
+ 	vec3 add = tint * (shine * 2.5 + rim * lightColor) * uGlossA.x * polish;
+-	add = add / (1.0 + add / uGlossG.x);	// soft limit: no white blobs
++	add = add / (1.0 + add / abs(uGlossG.x));	// soft limit: no white blobs
++	if (uGlossG.w > 0.0)	// darker where the texture is darker than what surrounds it: joints and cracks
++	{
++		float fine = floor(lod + 0.5);
++		float crack = clamp((glossHeight(vTexCoord.st, min(fine + 3.0, top)) - glossHeight(vTexCoord.st, fine)) * 3.0, 0.0, 1.0)
++			* uGlossG.w * amount;
++		color.rgb *= 1.0 - crack * 0.7;
++		add *= 1.0 - crack;
++	}
+ 	color.rgb += add * amount;
+ 	return color;
+ }
