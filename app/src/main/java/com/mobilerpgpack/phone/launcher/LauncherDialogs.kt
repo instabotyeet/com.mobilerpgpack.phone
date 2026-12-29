@@ -63,7 +63,7 @@ private val row = Color(0xFF22262D)
 private val secondary = Color(0xFF9DA3AA)
 
 @Composable
-private fun Window(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Window(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = Modifier
@@ -86,7 +86,7 @@ private fun Window(title: String, onClose: () -> Unit, content: @Composable Colu
 }
 
 @Composable
-private fun AccentButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun AccentButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = modifier,
@@ -100,6 +100,7 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentMods = androidx.compose.runtime.rememberUpdatedState(mods)
+    var showGenerator by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -210,6 +211,14 @@ internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, on
                     }
                 }
             }
+        }
+        OutlinedButton(
+            onClick = { showGenerator = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp)
+        ) { Text("PBR GENERATOR", color = accent, fontWeight = FontWeight.Bold) }
+        if (showGenerator) {
+            PbrDialog(mods, onMade = { onChange((currentMods.value - it) + it) }) { showGenerator = false }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (mods.isNotEmpty()) {
