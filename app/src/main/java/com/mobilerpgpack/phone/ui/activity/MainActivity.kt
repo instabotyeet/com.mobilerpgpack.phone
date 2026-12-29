@@ -1,5 +1,7 @@
 package com.mobilerpgpack.phone.ui.activity
 
+import android.content.res.Configuration
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -38,11 +40,25 @@ import org.koin.core.component.get
 import org.koin.core.component.inject
 import org.koin.core.qualifier.named
 
+// 1 is Android's normal size, smaller values fit more on the screen
+private const val LAUNCHER_UI_SCALE = 0.8f
+
 class MainActivity : ComponentActivity(), KoinComponent {
     private var wasInitialized = false
     private val scope : CoroutineScope by inject (
         named(KoinModulesProvider.MAIN_THREAD_COROUTINE_KEY))
     private val viewModel : MainActivityViewModel by inject ()
+
+    // A denser launcher: everything in this activity, its dialogs included, is drawn smaller.
+    // The game and the touch controls are other activities and keep their size.
+    override fun attachBaseContext(newBase: Context) {
+        val config = Configuration(newBase.resources.configuration)
+        config.densityDpi = (config.densityDpi * LAUNCHER_UI_SCALE).toInt()
+        config.screenWidthDp = (config.screenWidthDp / LAUNCHER_UI_SCALE).toInt()
+        config.screenHeightDp = (config.screenHeightDp / LAUNCHER_UI_SCALE).toInt()
+        config.smallestScreenWidthDp = (config.smallestScreenWidthDp / LAUNCHER_UI_SCALE).toInt()
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
