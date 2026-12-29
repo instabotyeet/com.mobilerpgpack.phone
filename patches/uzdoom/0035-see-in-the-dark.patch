@@ -1,0 +1,84 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index 44c0235..b2f8680 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -484,7 +484,7 @@ bool FGLRenderState::ApplyShader()
+ 		activeShader->muGlossG.Set(gloss[6]);
+ 	}
+ 	activeShader->muGlossA.Set(gloss[0]);
+-	const float outlineB[4] = { mOutlineGlow, 0.f, 0.f, 0.f };
++	const float outlineB[4] = { mOutlineGlow, mMinLight, 0.f, 0.f };
+ 	activeShader->muOutlineA.Set(mOutline);
+ 	activeShader->muOutlineB.Set(outlineB);
+ 	activeShader->muGhostA.Set(mGhostPlayer);
+diff --git a/src/common/rendering/hwrenderer/data/hw_renderstate.h b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+index e78b02e..4b3e1e6 100644
+--- a/src/common/rendering/hwrenderer/data/hw_renderstate.h
++++ b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+@@ -489,6 +489,15 @@ public:
+ 		mSprite = on;
+ 	}
+ 
++	// the least light the sprite being drawn gets, so it is seen in the dark (0 = none)
++	float mMinLight = 0.f;
++	void SetMinLight(float light)
++	{
++		if (light == mMinLight) return;
++		if (mPendingBatches) FlushBatches(BB_Immediate);
++		mMinLight = light;
++	}
++
+ 	// a sprite frame the game draws full bright, for the neon glow
+ 	bool mNeonBright = false;
+ 	void SetNeonBright(bool on)
+diff --git a/src/rendering/hwrenderer/scene/hw_sprites.cpp b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+index decb540..ef2bfef 100644
+--- a/src/rendering/hwrenderer/scene/hw_sprites.cpp
++++ b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+@@ -82,6 +82,18 @@ CVAR(Float, r_outline_glow, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_outline_pulse, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_outline_range, 2048.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ 
++// Android launcher: monsters (and, if wanted, items) do not turn into black shapes in dark places
++CVAR(Float, r_minlight_enemy, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_minlight_items, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
++static float LauncherMinLight(AActor* actor)
++{
++	if (actor == nullptr) return 0.f;
++	if ((actor->flags3 & MF3_ISMONSTER) && actor->health > 0) return clamp<float>(r_minlight_enemy, 0.f, 1.f);
++	if (actor->flags & MF_SPECIAL) return clamp<float>(r_minlight_items, 0.f, 1.f);
++	return 0.f;
++}
++
+ static void LauncherOutline(FRenderState& state, AActor* actor, const DVector3& eye)
+ {
+ 	int kind = 0;
+@@ -155,6 +167,7 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 	state.SetSprite(true);
+ 	state.SetNeonBright(fullbright && !di->isFullbrightScene());
+ 	LauncherOutline(state, actor, vp.Pos);
++	state.SetMinLight(LauncherMinLight(actor));
+ 
+ 	if (translucent)
+ 	{
+@@ -443,6 +456,7 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 	state.SetLightProbe(0, 0, 0);
+ 	state.SetNeonBright(false);
+ 	state.SetSprite(false);
++	state.SetMinLight(0.f);
+ 	state.SetOutline(0.f, 0.f, 0.f, 0.f, 0.f);
+ }
+ 
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index df9b456..2aa1191 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -1284,6 +1284,7 @@ void main()
+ 		if (uGlossA.x > 0.0) frag = applyGloss(frag, material);
+ 		if (uNeonA.x > 0.0) frag = applyNeon(frag, material);
+ 		if (uPudA.x > 0.5) frag = applyPuddle(frag);
++		if (uOutlineB.y > 0.0) frag.rgb = max(frag.rgb, material.Base.rgb * uOutlineB.y);	// seen in the dark
+ 		if (uMistE.x > 0.5) frag = applyMist(frag);
+ 		if (uOutlineA.w > 0.0) frag = applyOutline(frag);
+ 	}

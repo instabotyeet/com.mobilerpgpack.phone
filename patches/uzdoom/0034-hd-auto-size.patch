@@ -1,0 +1,114 @@
+diff --git a/src/common/textures/texturemanager.cpp b/src/common/textures/texturemanager.cpp
+index 1b8e912..d8987e8 100644
+--- a/src/common/textures/texturemanager.cpp
++++ b/src/common/textures/texturemanager.cpp
+@@ -1266,6 +1266,33 @@ void FTextureManager::AddGroup(int wadnum, int ns, ETextureType usetype)
+ //
+ //==========================================================================
+ 
++// Android launcher: HD replacements without a TEXTURES lump. Both are read while the game loads.
++CVAR(Int, r_hd_fit, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// HD sprite of another shape: 0 stretch to the old one, 1 keep its shape at the old height, 2 at the old width
++CVAR(Bool, r_hd_auto, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// also shrink big images in sprites/, textures/ and flats/
++
++// A sprite whose HD image has another shape than the original keeps that shape. It stays centred where the original was,
++// with its bottom (the feet, or the bottom of the weapon) in the same place.
++static void LauncherKeepShape(FGameTexture* hd, FGameTexture* old)
++{
++	const double width = old->GetDisplayWidth(), height = old->GetDisplayHeight();
++	const double texw = hd->GetTexelWidth(), texh = hd->GetTexelHeight();
++	if (r_hd_fit <= 0 || width <= 0 || height <= 0 || texw <= 0 || texh <= 0) return;
++	const double scale = r_hd_fit == 2 ? width / texw : height / texh;
++	const double neww = texw * scale, newh = texh * scale;
++	if (fabs(neww - width) < width * 0.02 && fabs(newh - height) < height * 0.02) return;
++	double left[2], top[2];
++	for (int i = 0; i < 2; i++)
++	{
++		left[i] = old->GetTexelLeftOffset(i) / old->GetScaleX() + (neww - width) / 2;
++		top[i] = old->GetTexelTopOffset(i) / old->GetScaleY() + (newh - height);
++	}
++	hd->SetDisplaySize(float(neww), float(newh));
++	for (int i = 0; i < 2; i++)
++	{
++		hd->SetOffsets(i, RoundHalfUp(left[i] * hd->GetScaleX()), RoundHalfUp(top[i] * hd->GetScaleY()));
++	}
++}
++
+ void FTextureManager::AddHiresTextures (int wadnum)
+ {
+ 	int firsttx = fileSystem.GetFirstEntry(wadnum);
+@@ -1316,6 +1343,7 @@ void FTextureManager::AddHiresTextures (int wadnum)
+ 							double yscale2 = oldtex->GetTexelTopOffset(1) * gtex->GetScaleY() / oldtex->GetScaleY();
+ 							gtex->SetOffsets(0, RoundHalfUp(xscale1), RoundHalfUp(yscale1));
+ 							gtex->SetOffsets(1, RoundHalfUp(xscale2), RoundHalfUp(yscale2));
++							if (oldtex->GetUseType() == ETextureType::Sprite) LauncherKeepShape(gtex, oldtex);
+ 							ReplaceTexture(tlist[i], gtex, true);
+ 						}
+ 					}
+@@ -2130,6 +2158,67 @@ void FTextureManager::AddTexturesForWad(int wadnum, FMultipatchTextureBuilder& b
+ 
+ 	// Seventh step: Check for hires replacements.
+ 	AddHiresTextures(wadnum);
++
++	// Android launcher: a big image with the name of an earlier file's texture is taken for its HD version
++	if (r_hd_auto)
++	{
++		TArray<FTextureID> same;
++		for (unsigned int i = firsttexture; i < Textures.Size(); i++)
++		{
++			FGameTexture* hd = Textures[i].Texture;
++			if (hd == nullptr || hd->GetTexture() == nullptr || hd->GetName().IsEmpty()) continue;
++			const auto type = hd->GetUseType();
++			const bool sprite = type == ETextureType::Sprite;
++			if (!sprite && type != ETextureType::Override && type != ETextureType::Flat && type != ETextureType::Wall) continue;
++			if (hd->GetScaleX() != 1.f || hd->GetScaleY() != 1.f) continue;	// sized by a TEXTURES lump already
++
++			same.Clear();
++			ListTextures(hd->GetName().GetChars(), same, true);	// every one, older files too
++			FGameTexture* old = nullptr;
++			int newest = -1;
++			for (auto id : same)
++			{
++				const int index = id.GetIndex();
++				if (index >= (int)firsttexture || index <= newest) continue;
++				FGameTexture* other = Textures[index].Texture;
++				if (other == nullptr || (other->GetUseType() == ETextureType::Sprite) != sprite) continue;
++				old = other;
++				newest = index;
++			}
++			// a sprite or flat of the same name in an older file was never made into a texture, only the newest is:
++			// its size is read from its lump
++			const int lump = hd->GetSourceLump();
++			const int ns = lump >= 0 ? fileSystem.GetFileNamespace(lump) : -1;
++			if (old == nullptr && (ns == ns_sprites || ns == ns_flats))
++			{
++				for (int l = fileSystem.GetFirstEntry(wadnum) - 1; l >= 0; l--)
++				{
++					if (fileSystem.GetFileNamespace(l) != ns || stricmp(fileSystem.GetFileShortName(l), hd->GetName().GetChars())) continue;
++					FTexture* image = CreateTextureFromLump(l);
++					if (image != nullptr) old = MakeGameTexture(image, nullptr, type);
++					break;
++				}
++			}
++			if (old == nullptr || old->GetDisplayHeight() <= 0 || hd->GetTexelHeight() < old->GetDisplayHeight() * 1.5f) continue;
++			const double width = old->GetDisplayWidth(), height = old->GetDisplayHeight();
++			// walls and floors must keep their size to tile: only the same shape is taken for an HD version
++			if (!sprite && fabs(double(hd->GetTexelWidth()) / hd->GetTexelHeight() - width / height) > 0.02 * width / height) continue;
++
++			double left[2], top[2];
++			for (int j = 0; j < 2; j++)
++			{
++				left[j] = old->GetTexelLeftOffset(j) / old->GetScaleX();
++				top[j] = old->GetTexelTopOffset(j) / old->GetScaleY();
++			}
++			hd->SetWorldPanning(true);
++			hd->SetDisplaySize(float(width), float(height));
++			for (int j = 0; j < 2; j++)
++			{
++				hd->SetOffsets(j, RoundHalfUp(left[j] * hd->GetScaleX()), RoundHalfUp(top[j] * hd->GetScaleY()));
++			}
++			if (sprite) LauncherKeepShape(hd, old);
++		}
++	}
+ 	const double tHires = TexIndexMs();
+ 
+ 	SortTexturesByType(firsttexture, Textures.Size());

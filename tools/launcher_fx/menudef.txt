@@ -124,8 +124,10 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Moving fog...", "LauncherMistMenu"
 	Submenu "Water puddles...", "LauncherPuddleMenu"
 	Submenu "Enemy outline...", "LauncherOutlineMenu"
+	Submenu "See enemies in the dark...", "LauncherDarkMenu"
 	Submenu "Auto neon glow...", "LauncherNeonMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
+	Submenu "HD textures and sprites...", "LauncherHDMenu"
 	Submenu "Gloss shader...", "GlossOptions"
 	Submenu "Bloom and motion blur...", "BloomBlurOptions"
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
@@ -548,4 +550,33 @@ OptionMenu "LauncherOutlineMenu"
 	StaticText " "
 	Option "Outline items too", "r_outline_items", "OnOff"
 	ColorPicker "Item colour", "r_outline_itemcolor"
+}
+
+OptionValue "LauncherHDFit"
+{
+	0, "Stretch to the original"
+	1, "Keep shape, original height"
+	2, "Keep shape, original width"
+}
+
+OptionMenu "LauncherHDMenu" protected
+{
+	Title "HD TEXTURES AND SPRITES"
+	StaticText "Quit and start the game again after changing"
+	StaticText " "
+	Option "HD sprite with another shape", "r_hd_fit", "LauncherHDFit"
+	Option "Auto resize sprites/ and textures/", "r_hd_auto", "OnOff"
+	StaticText " "
+	StaticText "hires/ is always resized. Turn auto on only for HD"
+	StaticText "packs that use other folders; it can shrink a mod's"
+	StaticText "own bigger monsters."
+}
+
+OptionMenu "LauncherDarkMenu" protected
+{
+	Title "SEE IN THE DARK"
+	StaticText "Least light on the sprite. 0 = off"
+	StaticText " "
+	Slider "Enemies", "r_minlight_enemy", 0, 1, 0.05, 2
+	Slider "Items", "r_minlight_items", 0, 1, 0.05, 2
 }
