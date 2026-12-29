@@ -42,7 +42,7 @@ jobs:
         run: |
           pk3="$GITHUB_WORKSPACE/app/src/main/assets/game_files/uzdoom_dev/uzdoom.pk3"
           cd app/src/main/jni/UZDoom/wadsrc/static
-          zip "$pk3" menudef.txt sndinfo.txt sounds/hfxhit.wav sounds/hfxkill.wav
+          zip "$pk3" menudef.txt sndinfo.txt sounds/hfxhit.wav sounds/hfxkill.wav shaders/glsl/main.fp
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
