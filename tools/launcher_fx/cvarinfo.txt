@@ -117,3 +117,13 @@ server bool lfx_st_rgb = false;
 server color lfx_st_color = "ff c8 40";
 server color lfx_st_flashcolor = "ff 40 30";
 server color lfx_st_donecolor = "50 ff 70";
+
+// auto neon: the names added and blocked by hand
+server string lfx_neon_add1 = "";
+server string lfx_neon_add2 = "";
+server string lfx_neon_add3 = "";
+server string lfx_neon_add4 = "";
+server string lfx_neon_block1 = "";
+server string lfx_neon_block2 = "";
+server string lfx_neon_block3 = "";
+server string lfx_neon_block4 = "";

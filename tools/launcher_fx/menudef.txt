@@ -123,6 +123,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Floor reflections...", "LauncherFloorMenu"
 	Submenu "Moving fog...", "LauncherMistMenu"
 	Submenu "Water puddles...", "LauncherPuddleMenu"
+	Submenu "Auto neon glow...", "LauncherNeonMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
 	StaticText " "
@@ -484,4 +485,42 @@ OptionMenu "LauncherPuddleMenu"
 	Slider "Ripple speed", "r_puddle_speed", 0.0, 4.0, 0.1, 1
 	Slider "Water darkness", "r_puddle_dark", 0.0, 1.0, 0.05, 2
 	ColorPicker "Water colour", "r_puddle_color"
+}
+
+OptionMenu "LauncherNeonMenu"
+{
+	Title "Auto neon glow"
+	Option "Auto neon glow", "r_neon", "OnOff"
+	StaticText "Warna pekat dan terang menyala sendiri."
+	Slider "Strength", "r_neon_strength", 0.1, 2.0, 0.1, 1
+	Slider "Colour needed (saturation)", "r_neon_saturation", 0.1, 0.95, 0.05, 2
+	Slider "Brightness needed", "r_neon_brightness", 0.1, 0.95, 0.05, 2
+	Slider "Only what stands out", "r_neon_standout", 0.0, 1.0, 0.05, 2
+	StaticText "Tinggi = darah, baju kurang menyala."
+	Slider "Halo", "r_neon_halo", 0.0, 2.0, 0.1, 1
+	Slider "Pulse", "r_neon_pulse", 0.0, 1.0, 0.05, 2
+	Slider "RGB colour change", "r_neon_rgb", 0.0, 4.0, 0.2, 1
+	Option "Textures named LITE, LIGHT, LAMP", "r_neon_lamps", "OnOff"
+	StaticText " "
+	Submenu "My texture lists...", "LauncherNeonListMenu"
+}
+
+OptionMenu "LauncherNeonListMenu"
+{
+	Title "Neon texture lists"
+	StaticText "Halakan crosshair kat benda tu, tekan:"
+	SafeCommand "Make what I'm aiming at glow", "closemenu; netevent lfx_neon_add"
+	SafeCommand "Stop what I'm aiming at glowing", "closemenu; netevent lfx_neon_block"
+	StaticText " "
+	StaticText "Atau taip nama. Pisah dengan space, * = apa apa."
+	StaticText "Glow these", 1
+	TextField "List 1", "lfx_neon_add1"
+	TextField "List 2", "lfx_neon_add2"
+	TextField "List 3", "lfx_neon_add3"
+	TextField "List 4", "lfx_neon_add4"
+	StaticText "Never glow these", 1
+	TextField "List 1", "lfx_neon_block1"
+	TextField "List 2", "lfx_neon_block2"
+	TextField "List 3", "lfx_neon_block3"
+	TextField "List 4", "lfx_neon_block4"
 }

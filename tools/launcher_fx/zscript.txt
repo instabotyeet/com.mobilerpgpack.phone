@@ -21,6 +21,34 @@ class LauncherEffectsHandler : StaticEventHandler
 		hidden.Clear();
 	}
 
+	// Auto neon: put the name of what the player is looking at on one of his lists
+	override void NetworkProcess(ConsoleEvent e)
+	{
+		bool add = e.Name ~== "lfx_neon_add";
+		if (!add && !(e.Name ~== "lfx_neon_block")) return;
+		let mo = players[e.Player].mo;
+		if (!mo) return;
+		FLineTraceData hit;
+		if (!mo.LineTrace(mo.angle, 4096, mo.pitch, TRF_ALLACTORS, players[e.Player].viewz - mo.pos.z, data: hit)) return;
+		TextureID tex = hit.HitTexture;
+		if (hit.HitType == TRACE_HitActor && hit.HitActor) tex = hit.HitActor.CurState.GetSpriteTexture(0);
+		if (!tex.IsValid()) return;
+		String name = TexMan.GetName(tex);
+		String stem = add ? "lfx_neon_add" : "lfx_neon_block";
+		for (int i = 1; i <= 4; i++)
+		{
+			let list = CVar.FindCVar(String.Format("%s%d", stem, i));
+			String text = list.GetString();
+			if (String.Format(" %s ", text).IndexOf(String.Format(" %s ", name)) >= 0) break;
+			if (text.Length() + name.Length() < 100)
+			{
+				list.SetString(text.Length() > 0 ? String.Format("%s %s", text, name) : name);
+				break;
+			}
+		}
+		if (e.Player == consoleplayer) Console.Printf("Neon %s: %s", add ? "added" : "blocked", name);
+	}
+
 	// a switched off effect costs nothing: its pass does not run
 	override void RenderOverlay(RenderEvent e)
 	{

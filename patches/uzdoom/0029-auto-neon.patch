@@ -1,0 +1,273 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index a563cac..484835d 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -36,6 +36,9 @@
+ #include "hwrenderer/data/hw_viewpointbuffer.h"
+ #include "hw_multidrawtest.h"
+ #include "texturemanager.h"
++#include <string>
++#include <unordered_map>
++#include <vector>
+ 
+ EXTERN_CVAR(Bool, gl_es_persistent_buffers)
+ EXTERN_CVAR(Bool, r_batch_multidraw)
+@@ -160,6 +163,104 @@ static void LauncherPuddleUniforms(float a[4], float b[4], float c[4])
+ 	c[3] = 0.f;
+ }
+ 
++// Auto neon: strongly coloured, bright parts of a texture shine on their own.
++CVAR(Bool, r_neon, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_neon_strength, 1.1f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_neon_saturation, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_neon_brightness, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_neon_standout, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_neon_halo, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_neon_pulse, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_neon_rgb, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Bool, r_neon_lamps, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
++// The player's own lists of texture and sprite names (lfx_neon_add1.. and lfx_neon_block1.., set by the
++// launcher's mod): names divided by spaces or commas, a * at the end stands for anything.
++static std::vector<std::string> NeonAdd, NeonBlock;
++static std::unordered_map<std::string, int> NeonKinds;
++
++static void LauncherNeonLists()
++{
++	static uint64_t lastLook = 0;
++	static std::string lastText;
++	if (screen->FrameTime - lastLook < 500) return;
++	lastLook = screen->FrameTime;
++
++	std::string text;
++	for (const char* stem : { "lfx_neon_add", "lfx_neon_block" })
++	{
++		for (int i = 1; i <= 4; i++)
++		{
++			const std::string name = stem + std::to_string(i);
++			FBaseCVar* var = FindCVar(name.c_str(), nullptr);
++			if (var) text += var->GetGenericRep(CVAR_String).String;
++			text += ' ';
++		}
++		text += '\n';
++	}
++	if (text == lastText) return;
++	lastText = text;
++	NeonAdd.clear();
++	NeonBlock.clear();
++	NeonKinds.clear();
++	std::vector<std::string>* list = &NeonAdd;
++	std::string word;
++	for (char c : text)
++	{
++		if (c == ' ' || c == ',' || c == ';' || c == '\n')
++		{
++			if (!word.empty()) list->push_back(word);
++			word.clear();
++			if (c == '\n') list = &NeonBlock;
++		}
++		else word += (char)toupper((unsigned char)c);
++	}
++}
++
++static bool NeonListed(const std::vector<std::string>& list, const std::string& name)
++{
++	for (const auto& entry : list)
++	{
++		if (entry.back() == '*' ? name.compare(0, entry.size() - 1, entry, 0, entry.size() - 1) == 0 : name == entry) return true;
++	}
++	return false;
++}
++
++// 0 decide by the colours, 1 a lamp: every bright part, 2 never
++static int LauncherNeonKind(const char* texture)
++{
++	LauncherNeonLists();
++	std::string name = texture ? texture : "";
++	for (auto& c : name) c = (char)toupper((unsigned char)c);
++	auto found = NeonKinds.find(name);
++	int kind = 0;
++	if (found != NeonKinds.end()) kind = found->second;
++	else
++	{
++		if (NeonListed(NeonBlock, name)) kind = 2;
++		else if (NeonListed(NeonAdd, name)) kind = 1;
++		else if (name.find("LITE") != std::string::npos || name.find("LIGHT") != std::string::npos || name.find("LAMP") != std::string::npos) kind = -1;
++		NeonKinds[name] = kind;
++	}
++	if (kind == -1) kind = r_neon_lamps ? 1 : 0;	// a lamp by its name
++	return kind;
++}
++
++static void LauncherNeonUniforms(float a[4], float b[4], int kind, bool bright)
++{
++	const double seconds = (double)screen->FrameTime / 1000.;
++	const float pulse = clamp<float>(r_neon_pulse, 0.f, 1.f);
++	if (bright && kind == 0) kind = 1;
++	a[0] = kind == 2 ? 0.f : clamp<float>(r_neon_strength, 0.f, 2.f) * (float)(1. - pulse * (0.5 + 0.5 * sin(seconds * 3.)));
++	a[1] = clamp<float>(r_neon_saturation, 0.1f, 0.95f);
++	a[2] = clamp<float>(r_neon_brightness, 0.1f, 0.95f);
++	a[3] = clamp<float>(r_neon_halo, 0.f, 2.f);
++	b[0] = (float)kind;
++	b[1] = clamp<float>(r_neon_standout, 0.f, 1.f);
++	b[2] = (float)fmod(seconds * clamp<float>(r_neon_rgb, 0.f, 4.f), 6.283185307179586);	// colours going round
++	b[3] = 0.f;
++}
++
+ static void LauncherMistUniforms(float a[4], float b[4], float c[4], float d[4], float e[4])
+ {
+ 	const PalEntry tint((uint32_t)r_mist_color);
+@@ -306,6 +407,13 @@ bool FGLRenderState::ApplyShader()
+ 		activeShader->muPudC.Set(pudC);
+ 	}
+ 	activeShader->muPudA.Set(pudA);
++	float neonA[4] = {}, neonB[4] = {};
++	if (mMist && r_neon && mMaterial.mMaterial)	// (mMist: the world is being drawn)
++	{
++		LauncherNeonUniforms(neonA, neonB, LauncherNeonKind(mMaterial.mMaterial->Source()->GetName().GetChars()), mNeonBright);
++		activeShader->muNeonB.Set(neonB);
++	}
++	activeShader->muNeonA.Set(neonA);
+ 	activeShader->muGhostA.Set(mGhostPlayer);
+ 	activeShader->muGhostB.Set(ghost);
+ 	activeShader->muAddColor.Set(mStreamData.uAddColor);
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index 4bad27d..2737189 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -620,6 +620,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		uniform vec4 uPudA;
+ 		uniform vec4 uPudB;
+ 		uniform vec4 uPudC;
++		uniform vec4 uNeonA;
++		uniform vec4 uNeonB;
+ 		uniform vec4 uGhostA;
+ 		uniform vec4 uGhostB;
+ 
+@@ -1105,6 +1107,8 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muPudA.Init(hShader, "uPudA");
+ 	muPudB.Init(hShader, "uPudB");
+ 	muPudC.Init(hShader, "uPudC");
++	muNeonA.Init(hShader, "uNeonA");
++	muNeonB.Init(hShader, "uNeonB");
+ 	muGhostA.Init(hShader, "uGhostA");
+ 	muGhostB.Init(hShader, "uGhostB");
+ 	muAddColor.Init(hShader, "uAddColor");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index de9136d..9e36dde 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -293,6 +293,8 @@ private:
+ 	FBufferedUniform4f muPudA;
+ 	FBufferedUniform4f muPudB;
+ 	FBufferedUniform4f muPudC;
++	FBufferedUniform4f muNeonA;
++	FBufferedUniform4f muNeonB;
+ 	FBufferedUniform4f muGhostA;
+ 	FBufferedUniform4f muGhostB;
+ 	FBufferedUniform1f muTimer;
+diff --git a/src/common/rendering/hwrenderer/data/hw_renderstate.h b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+index 768b963..4177e62 100644
+--- a/src/common/rendering/hwrenderer/data/hw_renderstate.h
++++ b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+@@ -480,6 +480,15 @@ public:
+ 		mPuddle = on;
+ 	}
+ 
++	// a sprite frame the game draws full bright, for the neon glow
++	bool mNeonBright = false;
++	void SetNeonBright(bool on)
++	{
++		if (on == mNeonBright) return;
++		if (mPendingBatches) FlushBatches(BB_Immediate);
++		mNeonBright = on;
++	}
++
+ 	void SetGhostMode(int mode)
+ 	{
+ 		if (mode == mGhostMode) return;
+diff --git a/src/rendering/hwrenderer/scene/hw_sprites.cpp b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+index 19e7583..2c83d8c 100644
+--- a/src/rendering/hwrenderer/scene/hw_sprites.cpp
++++ b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+@@ -107,6 +107,7 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 	bool foglayer = false;
+ 	int rel = fullbright ? 0 : getExtraLight();
+ 	auto &vp = di->Viewpoint;
++	state.SetNeonBright(fullbright && !di->isFullbrightScene());
+ 
+ 	if (translucent)
+ 	{
+@@ -393,6 +394,7 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 	state.EnableTexture(true);
+ 	state.SetDynLight(0, 0, 0);
+ 	state.SetLightProbe(0, 0, 0);
++	state.SetNeonBright(false);
+ }
+ 
+ //==========================================================================
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index a82166d..3702c3f 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -939,6 +939,52 @@ vec4 applyMist(vec4 color)
+ 	return vec4(mix(color.rgb, uMistB.rgb, amount), color.a);
+ }
+ 
++// Auto neon. uNeonA: strength, saturation and brightness needed, halo. uNeonB: kind (1 a lamp: brightness
++// alone counts), how much it must stand out from around it, colour turn.
++float neonShine(vec3 c)
++{
++	float top = max(c.r, max(c.g, c.b));
++	float low = min(c.r, min(c.g, c.b));
++	float sat = (top - low) / max(top, 0.001);
++	return smoothstep(uNeonA.y - 0.08, uNeonA.y + 0.08, sat) * smoothstep(uNeonA.z - 0.08, uNeonA.z + 0.08, top);
++}
++
++vec3 neonTurn(vec3 c)
++{
++	if (uNeonB.z <= 0.0) return c;
++	vec3 grey = vec3(0.57735);
++	return clamp(c * cos(uNeonB.z) + cross(grey, c) * sin(uNeonB.z) + grey * dot(grey, c) * (1.0 - cos(uNeonB.z)), 0.0, 1.0);
++}
++
++vec4 applyNeon(vec4 color, Material material)
++{
++	vec3 base = material.Base.rgb;
++	float top = max(base.r, max(base.g, base.b));
++	vec3 around = texture(tex, vTexCoord.st, 4.0).rgb;
++	float mask;
++	if (uNeonB.x > 0.5) mask = smoothstep(uNeonA.z * 0.8 - 0.08, uNeonA.z * 0.8 + 0.08, top);
++	else
++	{
++		float stands = smoothstep(-0.05, 0.15, top - max(around.r, max(around.g, around.b)));
++		mask = neonShine(base) * mix(1.0, stands, uNeonB.y);
++	}
++	// what the texture's own brightmap marks is a light
++	mask = max(mask, smoothstep(0.1, 0.6, max(material.Bright.r, max(material.Bright.g, material.Bright.b))));
++
++	// the texture's own colour, lit by itself: its detail stays
++	vec3 lit = max(color.rgb, min(neonTurn(base) * uNeonA.x, vec3(1.0)));
++	color.rgb = mix(color.rgb, lit, mask * min(uNeonA.x, 1.0));
++
++	// a soft glow spilling from the shining parts onto what is next to them
++	if (uNeonA.w > 0.0)
++	{
++		vec3 soft = texture(tex, vTexCoord.st, 2.5).rgb;
++		float spill = neonShine(soft * 1.15);
++		color.rgb += neonTurn(soft) * spill * uNeonA.w * uNeonA.x * (1.0 - mask) * 0.6;
++	}
++	return color;
++}
++
+ // Puddles on a mirror floor. The mirrored scene is already behind this surface: where the floor is dry it is
+ // made solid again, in the water it stays see-through by the sector's reflectivity.
+ // uPudA: on, how much water, 1 / puddle size, ripples. uPudB: water colour, darkening.
+@@ -1059,6 +1105,7 @@ void main()
+ 			frag = vec4(uFogColor.rgb, (1.0 - fogfactor) * frag.a * 0.75 * vColor.a);
+ 		}
+ #endif
++		if (uNeonA.x > 0.0) frag = applyNeon(frag, material);
+ 		if (uPudA.x > 0.5) frag = applyPuddle(frag);
+ 		if (uMistE.x > 0.5) frag = applyMist(frag);
+ 	}
