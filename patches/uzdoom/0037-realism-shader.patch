@@ -1,0 +1,768 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index dbbe47f..da53b12 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -317,47 +317,81 @@ void LauncherEnvUniforms(float a[4], float b[4], float c[4], float d[4])
+ 	b[3] = clamp<float>(r_env_smooth, 0.f, 3.f);
+ }
+ 
+-// Android launcher: gloss without PBR maps (main.fp), OpenGL renderer
+-CVAR(Bool, r_gloss, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_strength, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_roughness, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_metallic, 0.1f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_specular, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_dynamic, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_fake, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_max, 0.8f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_antispeckle, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_clearcoat, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_cracks, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Bool, r_gloss_pbr, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// also on textures that have PBR maps
+-CVAR(String, r_gloss_mine, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// the look the user saved
+-CVAR(Float, r_gloss_bump, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_darkdull, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Color, r_gloss_color, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_tint, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_walls, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_floors, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_ceilings, 0.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_rim, 0.2f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_round, 3.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_grain, 0.15f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_angle, 45.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_height, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_wet, 0.3f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_dark, 0.1f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_gloss_distance, 1600.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Int, r_gloss_lights, 3, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++// Android launcher: the realism shader (main.fp), OpenGL renderer. Works with and without PBR maps.
++CVAR(Bool, r_real, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_shine, 0.8f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_rough, 0.55f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_bump, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_cavity, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_tint, 0.3f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_walls, 0.8f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_floors, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_ceilings, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_reach, 1.3f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_round, 3.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_grain, 0.15f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_shade, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_fill, 0.15f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_wetdark, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_max, 0.7f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_distance, 2048.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_antispeckle, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_wet, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_cover, 0.45f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_patch, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_soft, 0.1f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_wetrough, 0.12f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_streaks, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_cracks, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_pbr, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_dark, 0.75f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_keep, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_cold, 0.2f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_torch, 0.25f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_torchsize, 320.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_metal, 0.05f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_specular, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Color, r_real_color, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(String, r_real_mine, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// the look the user saved
+ 
+ // what a look is made of; presets and "save my look" work on these
+-static const char* const LauncherGlossNames[] = {
+-	"r_gloss_strength", "r_gloss_roughness", "r_gloss_metallic", "r_gloss_specular", "r_gloss_color", "r_gloss_tint",
+-	"r_gloss_rim", "r_gloss_wet", "r_gloss_darkdull", "r_gloss_bump", "r_gloss_round", "r_gloss_grain",
+-	"r_gloss_antispeckle", "r_gloss_max", "r_gloss_dynamic", "r_gloss_fake", "r_gloss_lights", "r_gloss_angle",
+-	"r_gloss_height", "r_gloss_dark", "r_gloss_walls", "r_gloss_floors", "r_gloss_ceilings", "r_gloss_distance",
+-	"r_gloss_clearcoat", "r_gloss_cracks"
++static const char* const LauncherRealNames[] = {
++	"r_real_shine",
++	"r_real_rough",
++	"r_real_bump",
++	"r_real_cavity",
++	"r_real_tint",
++	"r_real_walls",
++	"r_real_floors",
++	"r_real_ceilings",
++	"r_real_reach",
++	"r_real_round",
++	"r_real_grain",
++	"r_real_shade",
++	"r_real_fill",
++	"r_real_wetdark",
++	"r_real_max",
++	"r_real_distance",
++	"r_real_antispeckle",
++	"r_real_wet",
++	"r_real_cover",
++	"r_real_patch",
++	"r_real_soft",
++	"r_real_wetrough",
++	"r_real_streaks",
++	"r_real_cracks",
++	"r_real_pbr",
++	"r_real_dark",
++	"r_real_keep",
++	"r_real_cold",
++	"r_real_torch",
++	"r_real_torchsize",
++	"r_real_metal",
++	"r_real_specular",
++	"r_real_color",
+ };
+ 
+-static void LauncherGlossSet(const char* name, const char* value)
++static void LauncherRealSet(const char* name, const char* value)
+ {
+ 	FBaseCVar* cvar = FindCVar(name, nullptr);
+ 	if (cvar == nullptr) return;
+@@ -366,83 +400,98 @@ static void LauncherGlossSet(const char* name, const char* value)
+ 	cvar->SetGenericRep(v, CVAR_String);
+ }
+ 
+-CCMD(r_gloss_save)
++CCMD(r_real_save)
+ {
+ 	FString all;
+-	for (const char* name : LauncherGlossNames)
++	for (const char* name : LauncherRealNames)
+ 	{
+ 		FBaseCVar* cvar = FindCVar(name, nullptr);
+ 		if (cvar != nullptr) all.AppendFormat("%s=%s;", name, cvar->GetGenericRep(CVAR_String).String);
+ 	}
+-	r_gloss_mine = all.GetChars();
+-	Printf("Gloss: your look is saved.\n");
++	r_real_mine = all.GetChars();
++	Printf("Realism: your look is saved.\n");
+ }
+ 
+-CCMD(r_gloss_load)
++CCMD(r_real_load)
+ {
+-	const FString all = *r_gloss_mine;
+-	if (all.IsEmpty()) { Printf("Gloss: nothing saved yet.\n"); return; }
++	const FString all = *r_real_mine;
++	if (all.IsEmpty()) { Printf("Realism: nothing saved yet.\n"); return; }
+ 	for (const FString& pair : all.Split(";", FString::TOK_SKIPEMPTY))
+ 	{
+ 		const auto at = pair.IndexOf('=');
+-		if (at > 0) LauncherGlossSet(pair.Left(at).GetChars(), pair.Mid(at + 1).GetChars());
++		if (at > 0) LauncherRealSet(pair.Left(at).GetChars(), pair.Mid(at + 1).GetChars());
+ 	}
+ }
+ 
+-// 0 standard, 1 wet, 2 metal, 3 polished, 4 soft
+-CCMD(r_gloss_preset)
++// 0 dark realism, 1 rain soaked, 2 dry horror, 3 subtle, 4 metal base
++CCMD(r_real_preset)
+ {
+ 	if (argv.argc() < 2) return;
+ 	const int which = atoi(argv[1]);
+-	for (const char* name : LauncherGlossNames)
++	for (const char* name : LauncherRealNames)
+ 	{
+ 		FBaseCVar* cvar = FindCVar(name, nullptr);
+ 		if (cvar != nullptr) cvar->ResetToDefault();
+ 	}
+-	static const char* const looks[][12] = {
++	static const char* const looks[][13] = {
+ 		{ nullptr },
+-		{ "r_gloss_roughness", "0.18", "r_gloss_wet", "0.55", "r_gloss_clearcoat", "0.6", "r_gloss_floors", "1", "r_gloss_cracks", "0.3", nullptr },
+-		{ "r_gloss_roughness", "0.3", "r_gloss_metallic", "0.8", "r_gloss_tint", "0.8", "r_gloss_strength", "1.3", "r_gloss_cracks", "0.4", nullptr },
+-		{ "r_gloss_roughness", "0.22", "r_gloss_clearcoat", "0.35", "r_gloss_bump", "0.75", "r_gloss_grain", "0", "r_gloss_wet", "0.1", nullptr },
+-		{ "r_gloss_roughness", "0.6", "r_gloss_strength", "0.7", "r_gloss_wet", "0.1", "r_gloss_rim", "0.1", "r_gloss_cracks", "0.25", nullptr },
++		{ "wet", "0.9", "cover", "0.75", "wetrough", "0.08", "streaks", "1", "dark", "0.75", "shine", "1.1", nullptr },
++		{ "wet", "0.1", "dark", "0.85", "keep", "0.3", "torch", "0.45", "rough", "0.75", "cold", "0.4", nullptr },
++		{ "wet", "0.3", "dark", "0.3", "shine", "0.6", "bump", "1", "cavity", "0.25", nullptr },
++		{ "metal", "0.7", "rough", "0.35", "wet", "0.35", "tint", "0.7", "dark", "0.55", nullptr },
+ 	};
+ 	if (which < 0 || which >= int(sizeof(looks) / sizeof(looks[0]))) return;
+-	for (int i = 0; i < 11 && looks[which][i] != nullptr; i += 2) LauncherGlossSet(looks[which][i], looks[which][i + 1]);
+-	r_gloss = true;
++	for (int i = 0; i < 12 && looks[which][i] != nullptr; i += 2)
++	{
++		FString name;
++		name.Format("r_real_%s", looks[which][i]);
++		LauncherRealSet(name.GetChars(), looks[which][i + 1]);
++	}
++	r_real = true;
++	LauncherRealSet("lfx_al", "1");	// these looks are made for lamps
++	LauncherRealSet("lfx_al_bright", which == 2 ? "0.25" : "0.4");
++	LauncherRealSet("lfx_al_size", which == 2 ? "144" : "176");
+ }
+ 
+-static void LauncherGlossUniforms(float a[4], float b[4], float c[4], float d[4], float e[4], float f[4], float g[4])
++// uReal[0..8], nine vec4
++static void LauncherRealUniforms(float u[9][4])
+ {
+-	const PalEntry tint((uint32_t)r_gloss_color);
+-	a[0] = clamp<float>(r_gloss_strength, 0.f, 4.f);
+-	a[1] = clamp<float>(r_gloss_roughness, 0.08f, 1.f);
+-	a[2] = clamp<float>(r_gloss_bump, 0.f, 6.f);
+-	a[3] = clamp<float>(r_gloss_darkdull, 0.f, 1.f);
+-	b[0] = tint.r / 255.f;
+-	b[1] = tint.g / 255.f;
+-	b[2] = tint.b / 255.f;
+-	b[3] = clamp<float>(r_gloss_tint, 0.f, 1.f);
+-	c[0] = clamp<float>(r_gloss_walls, 0.f, 1.f);
+-	c[1] = clamp<float>(r_gloss_floors, 0.f, 1.f);
+-	c[2] = clamp<float>(r_gloss_ceilings, 0.f, 1.f);
+-	c[3] = clamp<float>(r_gloss_rim, 0.f, 2.f);
+-	d[0] = clamp<float>(r_gloss_round, 0.f, 5.f);
+-	d[1] = clamp<float>(r_gloss_grain, 0.f, 2.f);
+-	d[2] = r_gloss_angle * 0.017453292f;
+-	d[3] = clamp<float>(r_gloss_height, -1.f, 3.f);
+-	e[0] = clamp<float>(r_gloss_wet, 0.f, 1.f);
+-	e[1] = clamp<float>(r_gloss_dark, 0.f, 1.f);
+-	e[2] = clamp<float>(r_gloss_distance, 128.f, 8192.f);
+-	e[3] = (float)clamp<int>(r_gloss_lights, 0, 3);
+-	f[0] = clamp<float>(r_gloss_dynamic, 0.f, 6.f);
+-	f[1] = clamp<float>(r_gloss_fake, 0.f, 3.f);
+-	f[2] = clamp<float>(r_gloss_metallic, 0.f, 1.f);
+-	f[3] = clamp<float>(r_gloss_specular, 0.f, 1.f);
+-	g[0] = clamp<float>(r_gloss_max, 0.1f, 3.f);
+-	g[1] = clamp<float>(r_gloss_antispeckle, 0.f, 3.f);
+-	g[2] = clamp<float>(r_gloss_clearcoat, 0.f, 2.f);
+-	g[3] = clamp<float>(r_gloss_cracks, 0.f, 1.f);
+-	if (r_gloss_pbr) g[0] = -g[0];	// the sign tells the shader that PBR surfaces take the gloss too
++	u[0][0] = clamp<float>(r_real_shine, 0.0f, 4.0f);
++	u[0][1] = clamp<float>(r_real_rough, 0.08f, 1.0f);
++	u[0][2] = clamp<float>(r_real_bump, 0.0f, 6.0f);
++	u[0][3] = clamp<float>(r_real_cavity, 0.0f, 1.0f);
++	u[1][3] = clamp<float>(r_real_tint, 0.0f, 1.0f);
++	u[2][0] = clamp<float>(r_real_walls, 0.0f, 1.0f);
++	u[2][1] = clamp<float>(r_real_floors, 0.0f, 1.0f);
++	u[2][2] = clamp<float>(r_real_ceilings, 0.0f, 1.0f);
++	u[2][3] = clamp<float>(r_real_reach, 0.5f, 4.0f);
++	u[3][0] = clamp<float>(r_real_round, 0.0f, 5.0f);
++	u[3][1] = clamp<float>(r_real_grain, 0.0f, 2.0f);
++	u[3][2] = clamp<float>(r_real_shade, 0.0f, 3.0f);
++	u[3][3] = clamp<float>(r_real_fill, 0.0f, 2.0f);
++	u[4][0] = clamp<float>(r_real_wetdark, 0.0f, 1.0f);
++	u[4][1] = clamp<float>(r_real_max, 0.1f, 3.0f);
++	u[4][2] = clamp<float>(r_real_distance, 256.0f, 8192.0f);
++	u[4][3] = clamp<float>(r_real_antispeckle, 0.0f, 3.0f);
++	u[5][0] = clamp<float>(r_real_wet, 0.0f, 1.0f);
++	u[5][1] = clamp<float>(r_real_cover, 0.0f, 1.0f);
++	u[5][2] = clamp<float>(r_real_patch, 0.25f, 4.0f);
++	u[5][3] = clamp<float>(r_real_soft, 0.01f, 0.4f);
++	u[6][0] = clamp<float>(r_real_wetrough, 0.05f, 0.6f);
++	u[6][1] = clamp<float>(r_real_streaks, 0.0f, 1.0f);
++	u[6][2] = clamp<float>(r_real_cracks, 0.0f, 1.0f);
++	u[6][3] = clamp<float>(r_real_pbr, 0.0f, 4.0f);
++	u[7][0] = clamp<float>(r_real_dark, 0.0f, 0.97f);
++	u[7][1] = clamp<float>(r_real_keep, 0.0f, 1.0f);
++	u[7][2] = clamp<float>(r_real_cold, 0.0f, 1.0f);
++	u[7][3] = clamp<float>(r_real_torch, 0.0f, 2.0f);
++	u[8][0] = clamp<float>(r_real_torchsize, 64.0f, 1024.0f);
++	u[8][1] = clamp<float>(r_real_metal, 0.0f, 1.0f);
++	u[8][2] = clamp<float>(r_real_specular, 0.0f, 1.0f);
++	const PalEntry tint((uint32_t)r_real_color);
++	u[1][0] = tint.r / 255.f;
++	u[1][1] = tint.g / 255.f;
++	u[1][2] = tint.b / 255.f;
+ }
+ 
+ bool FGLRenderState::ApplyShader()
+@@ -543,18 +592,22 @@ bool FGLRenderState::ApplyShader()
+ 		activeShader->muNeonB.Set(neonB);
+ 	}
+ 	activeShader->muNeonA.Set(neonA);
+-	float gloss[7][4] = {};
+-	if (mMist && !mSprite && r_gloss)	// (mMist: the world is being drawn)
+-	{
+-		LauncherGlossUniforms(gloss[0], gloss[1], gloss[2], gloss[3], gloss[4], gloss[5], gloss[6]);
+-		activeShader->muGlossB.Set(gloss[1]);
+-		activeShader->muGlossC.Set(gloss[2]);
+-		activeShader->muGlossD.Set(gloss[3]);
+-		activeShader->muGlossE.Set(gloss[4]);
+-		activeShader->muGlossF.Set(gloss[5]);
+-		activeShader->muGlossG.Set(gloss[6]);
+-	}
+-	activeShader->muGlossA.Set(gloss[0]);
++	float real[9][4] = {};
++	if (mMist && r_real)	// (mMist: the world is being drawn)
++	{
++		LauncherRealUniforms(real);
++		real[8][3] = mSprite ? 0.f : 1.f;	// sprites are only darkened
++		if (mSprite && mNeonBright) real[7][0] = 0.f;	// fire and the like stays bright
++	}
++	activeShader->muRealA.Set(real[0]);
++	activeShader->muRealB.Set(real[1]);
++	activeShader->muRealC.Set(real[2]);
++	activeShader->muRealD.Set(real[3]);
++	activeShader->muRealE.Set(real[4]);
++	activeShader->muRealF.Set(real[5]);
++	activeShader->muRealG.Set(real[6]);
++	activeShader->muRealH.Set(real[7]);
++	activeShader->muRealI.Set(real[8]);
+ 	const float outlineB[4] = { mOutlineGlow, mMinLight, 0.f, 0.f };
+ 	activeShader->muOutlineA.Set(mOutline);
+ 	activeShader->muOutlineB.Set(outlineB);
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index f021c8b..82a2607 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -620,13 +620,15 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		uniform vec4 uPudA;
+ 		uniform vec4 uPudB;
+ 		uniform vec4 uPudC;
+-		uniform vec4 uGlossA;
+-		uniform vec4 uGlossB;
+-		uniform vec4 uGlossC;
+-		uniform vec4 uGlossD;
+-		uniform vec4 uGlossE;
+-		uniform vec4 uGlossF;
+-		uniform vec4 uGlossG;
++		uniform vec4 uRealA;
++		uniform vec4 uRealB;
++		uniform vec4 uRealC;
++		uniform vec4 uRealD;
++		uniform vec4 uRealE;
++		uniform vec4 uRealF;
++		uniform vec4 uRealG;
++		uniform vec4 uRealH;
++		uniform vec4 uRealI;
+ 		uniform vec4 uNeonA;
+ 		uniform vec4 uNeonB;
+ 		uniform vec4 uOutlineA;
+@@ -1116,13 +1118,15 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muPudA.Init(hShader, "uPudA");
+ 	muPudB.Init(hShader, "uPudB");
+ 	muPudC.Init(hShader, "uPudC");
+-	muGlossA.Init(hShader, "uGlossA");
+-	muGlossB.Init(hShader, "uGlossB");
+-	muGlossC.Init(hShader, "uGlossC");
+-	muGlossD.Init(hShader, "uGlossD");
+-	muGlossE.Init(hShader, "uGlossE");
+-	muGlossF.Init(hShader, "uGlossF");
+-	muGlossG.Init(hShader, "uGlossG");
++	muRealA.Init(hShader, "uRealA");
++	muRealB.Init(hShader, "uRealB");
++	muRealC.Init(hShader, "uRealC");
++	muRealD.Init(hShader, "uRealD");
++	muRealE.Init(hShader, "uRealE");
++	muRealF.Init(hShader, "uRealF");
++	muRealG.Init(hShader, "uRealG");
++	muRealH.Init(hShader, "uRealH");
++	muRealI.Init(hShader, "uRealI");
+ 	muNeonA.Init(hShader, "uNeonA");
+ 	muNeonB.Init(hShader, "uNeonB");
+ 	muOutlineA.Init(hShader, "uOutlineA");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index 1e4ea66..c226d9c 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -295,13 +295,15 @@ private:
+ 	FBufferedUniform4f muPudC;
+ 	FBufferedUniform4f muNeonA;
+ 	FBufferedUniform4f muNeonB;
+-	FBufferedUniform4f muGlossA;
+-	FBufferedUniform4f muGlossB;
+-	FBufferedUniform4f muGlossC;
+-	FBufferedUniform4f muGlossD;
+-	FBufferedUniform4f muGlossE;
+-	FBufferedUniform4f muGlossF;
+-	FBufferedUniform4f muGlossG;
++	FBufferedUniform4f muRealA;
++	FBufferedUniform4f muRealB;
++	FBufferedUniform4f muRealC;
++	FBufferedUniform4f muRealD;
++	FBufferedUniform4f muRealE;
++	FBufferedUniform4f muRealF;
++	FBufferedUniform4f muRealG;
++	FBufferedUniform4f muRealH;
++	FBufferedUniform4f muRealI;
+ 	FBufferedUniform4f muOutlineA;
+ 	FBufferedUniform4f muOutlineB;
+ 	FBufferedUniform4f muGhostA;
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index 9a02a88..4bd6a03 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -368,7 +368,7 @@ OptionMenu "OptionsMenu" protected
+ 	Submenu "$OPTMNU_COMPATIBILITY",	"CompatibilityOptions"
+ 	Submenu "$OPTMNU_AUTOMAP",			"AutomapOptions"
+ 	Submenu "$OPTMNU_HUD",				"HUDOptions"
+-	Submenu "Gloss Shader",				"GlossOptions"
++	Submenu "Realism Shader",				"GlossOptions"
+ 	Submenu "Bloom & Motion Blur",		"BloomBlurOptions"
+ 	Submenu "$OPTMNU_HAPTICS",			"HapticsOptions"
+ 	Submenu "$OPTMNU_MISCELLANEOUS",	"MiscOptions"
+@@ -3372,52 +3372,63 @@ OptionMenu "HitFXOptions" protected
+ 
+ OptionMenu "GlossOptions" protected
+ {
+-	Title "GLOSS SHADER (OpenGL)"
+-	Option "Gloss shader", "r_gloss", "OnOff"
+-	Option "Gloss on PBR textures", "r_gloss_pbr", "OnOff"
+-	StaticText " "
+-	StaticText "One tap looks", 1
+-	SafeCommand "Standard", "r_gloss_preset 0", "Replace your gloss settings? Save them first."
+-	SafeCommand "Wet", "r_gloss_preset 1", "Replace your gloss settings? Save them first."
+-	SafeCommand "Metal", "r_gloss_preset 2", "Replace your gloss settings? Save them first."
+-	SafeCommand "Polished", "r_gloss_preset 3", "Replace your gloss settings? Save them first."
+-	SafeCommand "Soft", "r_gloss_preset 4", "Replace your gloss settings? Save them first."
+-	Command "Save my look", "r_gloss_save"
+-	SafeCommand "Load my look", "r_gloss_load", "Replace the current gloss settings?"
+-	StaticText " "
+-	StaticText "Material", 1
+-	Slider "Strength", "r_gloss_strength", 0, 4, 0.1, 1
+-	Slider "Roughness (low = sharp, wet)", "r_gloss_roughness", 0.1, 1, 0.05, 2
+-	Slider "Metallic", "r_gloss_metallic", 0, 1, 0.05, 2
+-	Slider "Specular", "r_gloss_specular", 0, 1, 0.05, 2
+-	ColorPicker "Shine colour", "r_gloss_color"
+-	Slider "Take surface colour", "r_gloss_tint", 0, 1, 0.1, 1
+-	Slider "Edge shine", "r_gloss_rim", 0, 2, 0.1, 1
+-	Slider "Wet darkening", "r_gloss_wet", 0, 1, 0.1, 1
+-	Slider "Dull dark parts", "r_gloss_darkdull", 0, 1, 0.1, 1
+-	Slider "Clear coat (water on top)", "r_gloss_clearcoat", 0, 2, 0.1, 1
+-	Slider "Shadow in cracks", "r_gloss_cracks", 0, 1, 0.05, 2
+-	StaticText " "
+-	StaticText "Surface bumps", 1
+-	Slider "Bump depth", "r_gloss_bump", 0, 6, 0.25, 2
+-	Slider "Bevel roundness", "r_gloss_round", 0, 5, 1, 0
+-	Slider "Fine grain", "r_gloss_grain", 0, 2, 0.05, 2
+-	Slider "Remove sparkles", "r_gloss_antispeckle", 0, 3, 0.25, 2
+-	Slider "Brightest shine", "r_gloss_max", 0.1, 3, 0.1, 1
+-	StaticText " "
+-	StaticText "Lights", 1
+-	Slider "Real lights (torch, fireball...)", "r_gloss_dynamic", 0, 6, 0.25, 2
+-	Slider "Fake lights", "r_gloss_fake", 0, 3, 0.05, 2
+-	Slider "Number of fake lights", "r_gloss_lights", 0, 3, 1, 0
+-	Slider "Fake light direction", "r_gloss_angle", 0, 360, 15, 0
+-	Slider "Fake light height", "r_gloss_height", -1, 3, 0.2, 1
+-	Slider "Fake shine in dark rooms", "r_gloss_dark", 0, 1, 0.05, 2
++	Title "REALISM SHADER (OpenGL)"
++	Option "Realism shader", "r_real", "OnOff"
++	StaticText " "
++	StaticText "One tap looks (also turns auto lights on)", 1
++	SafeCommand "Dark realism", "r_real_preset 0", "Replace your settings? Save them first."
++	SafeCommand "Rain soaked", "r_real_preset 1", "Replace your settings? Save them first."
++	SafeCommand "Dry horror", "r_real_preset 2", "Replace your settings? Save them first."
++	SafeCommand "Subtle", "r_real_preset 3", "Replace your settings? Save them first."
++	SafeCommand "Metal base", "r_real_preset 4", "Replace your settings? Save them first."
++	Command "Save my look", "r_real_save"
++	SafeCommand "Load my look", "r_real_load", "Replace the current settings?"
++	StaticText " "
++	StaticText "Darkness", 1
++	Slider "Room darkness", "r_real_dark", 0, 0.95, 0.05, 2
++	Slider "Keep bright rooms", "r_real_keep", 0, 1, 0.1, 1
++	Slider "Cold shadows", "r_real_cold", 0, 1, 0.1, 1
++	Slider "Light around you", "r_real_torch", 0, 2, 0.05, 2
++	Slider "Size of that light", "r_real_torchsize", 64, 1024, 32, 0
++	StaticText " "
++	StaticText "Wet", 1
++	Slider "Wetness", "r_real_wet", 0, 1, 0.05, 2
++	Slider "How much is wet", "r_real_cover", 0, 1, 0.05, 2
++	Slider "Patch size", "r_real_patch", 0.25, 4, 0.25, 2
++	Slider "Patch edge softness", "r_real_soft", 0.01, 0.4, 0.01, 2
++	Slider "Roughness when wet", "r_real_wetrough", 0.05, 0.6, 0.01, 2
++	Slider "Wet darkening", "r_real_wetdark", 0, 1, 0.05, 2
++	Slider "Streaks down walls", "r_real_streaks", 0, 1, 0.1, 1
++	Slider "Water in cracks", "r_real_cracks", 0, 1, 0.1, 1
++	StaticText " "
++	StaticText "Relief", 1
++	Slider "Bump depth", "r_real_bump", 0, 6, 0.25, 2
++	Slider "Bevel roundness", "r_real_round", 0, 5, 1, 0
++	Slider "Fine grain", "r_real_grain", 0, 2, 0.05, 2
++	Slider "Relief in lamp light", "r_real_shade", 0, 3, 0.1, 1
++	Slider "Shadow in cracks", "r_real_cavity", 0, 1, 0.05, 2
++	StaticText " "
++	StaticText "Reflection", 1
++	Slider "Shine strength", "r_real_shine", 0, 4, 0.1, 1
++	Slider "Roughness when dry", "r_real_rough", 0.1, 1, 0.05, 2
++	Slider "Metallic", "r_real_metal", 0, 1, 0.05, 2
++	Slider "Specular", "r_real_specular", 0, 1, 0.05, 2
++	ColorPicker "Shine colour", "r_real_color"
++	Slider "Take surface colour", "r_real_tint", 0, 1, 0.1, 1
++	Slider "Highlight reach", "r_real_reach", 0.5, 4, 0.1, 1
++	Slider "Shine without lamps", "r_real_fill", 0, 2, 0.05, 2
++	Slider "Brightest shine", "r_real_max", 0.1, 3, 0.1, 1
++	Slider "Remove sparkles", "r_real_antispeckle", 0, 3, 0.25, 2
++	StaticText " "
++	StaticText "PBR textures", 1
++	Slider "Extra shine on PBR", "r_real_pbr", 0, 4, 0.1, 1
++	Slider "PBR picture reflection", "r_env_strength", 0, 3, 0.1, 1
+ 	StaticText " "
+ 	StaticText "Where", 1
+-	Slider "Walls", "r_gloss_walls", 0, 1, 0.1, 1
+-	Slider "Floors", "r_gloss_floors", 0, 1, 0.1, 1
+-	Slider "Ceilings", "r_gloss_ceilings", 0, 1, 0.1, 1
+-	Slider "Fade out distance", "r_gloss_distance", 256, 6144, 256, 0
++	Slider "Walls", "r_real_walls", 0, 1, 0.1, 1
++	Slider "Floors", "r_real_floors", 0, 1, 0.1, 1
++	Slider "Ceilings", "r_real_ceilings", 0, 1, 0.1, 1
++	Slider "Fade out distance", "r_real_distance", 256, 8192, 256, 0
+ }
+ 
+ OptionMenu "BloomBlurOptions" protected
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index b74d59b..5038397 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -768,6 +768,16 @@ vec4 getLightColor(Material material, float fogdist, float fogfactor)
+ #endif
+ 	color = min(color, 1.0);
+ 
++#ifndef DIRECT_COPY
++	// realism: the map's flat light is turned down, lamps and everything that glows stay
++	if (uRealH.x > 0.0)
++	{
++		float bright = dot(color.rgb, vec3(0.299, 0.587, 0.114));
++		color.rgb *= mix(1.0 - uRealH.x, 1.0, uRealH.y * bright * bright * bright);
++		color.rgb *= mix(vec3(1.0), vec3(0.82, 0.92, 1.15), uRealH.z);
++	}
++#endif
++
+ 	// these cannot be safely applied by the legacy format where the implementation cannot guarantee that the values are set.
+ #if !defined LEGACY_USER_SHADER && !defined NO_LAYERS
+ 	//
+@@ -1044,16 +1054,16 @@ vec4 applyPuddle(vec4 color)
+ #endif
+ 
+ #ifndef DIRECT_COPY
+-// Gloss: a specular layer (GGX, the model Blender and Unreal use) made from the plain texture, no PBR maps needed.
+-// uGlossA: strength (0 = off), roughness, bump depth, how much dark parts are left dull.
+-// uGlossB: colour, how much of the surface's own colour it takes.
+-// uGlossC: walls, floors, ceilings, rim shine.
+-// uGlossD: bevel roundness, fine grain, fake light angle, fake light height.
+-// uGlossE: wet darkening, shine in the dark, fade distance, number of fake lights.
+-// uGlossF: map (dynamic) light strength, fake light strength, metallic, specular.
+-// uGlossG: brightest shine (negative: on PBR surfaces too), anti speckle, clear coat, shadow in the cracks.
+-
+-// height from brightness, filtered by hand: the game's textures are unfiltered and would give hard steps
++// Realism: relief, wet patches and highlights from the map's lamps, with or without PBR maps.
++// uRealA: shine, roughness when dry, bump depth, shadow in the cracks
++// uRealB: shine colour, how much of the surface's own colour it takes
++// uRealC: walls, floors, ceilings, how far a highlight reaches
++// uRealD: bevel roundness, fine grain, relief in the lamp light, shine without lamps
++// uRealE: wet darkening, brightest shine, fade distance, anti speckle
++// uRealF: wetness, how much is wet, size of the patches, softness of their edge
++// uRealG: roughness when wet, streaks down walls, water in the cracks, shine on PBR surfaces
++// uRealH: darkness, keep bright rooms, cold shadows, light around the player
++// uRealI: size of that light, metallic, specular, 1 on surfaces and 0 on sprites
+ float glossHeight(vec2 uv, float lod)
+ {
+ 	vec2 size = vec2(textureSize(tex, int(lod)));
+@@ -1086,34 +1096,32 @@ vec3 glossLight(vec3 N, vec3 V, vec3 L, float NdotV, float a2, vec3 F0)
+ 	float t = NdotH * NdotH * (a2 - 1.0) + 1.0;
+ 	float D = a2 / max(t * t, 1e-6);	// (times pi)
+ 	float vis = 0.5 / max(NdotL * sqrt(NdotV * NdotV * (1.0 - a2) + a2) + NdotV * sqrt(NdotL * NdotL * (1.0 - a2) + a2), 1e-4);
+-	vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);
+-	vec3 spec = F * (D * vis * NdotL);
+-	if (uGlossG.z > 0.0)	// a thin, sharp second layer, like water or varnish on top
+-	{
+-		float c2 = max(a2 * 0.12, 0.002);
+-		float ct = NdotH * NdotH * (c2 - 1.0) + 1.0;
+-		float coat = c2 / max(ct * ct, 1e-6) * (0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0));
+-		spec += vec3(coat * vis * NdotL * uGlossG.z);
+-	}
+-	return spec;
++	vec3 F = F0 + (1.0 - F0) * pow(clamp(1.0 - dot(V, H), 0.0, 1.0), 5.0);
++	return F * (D * vis * NdotL);
+ }
+ 
+-vec4 applyGloss(vec4 color, Material material)
++vec4 applyReal(vec4 color, Material material)
+ {
+-	if (dot(vWorldNormal.xyz, vWorldNormal.xyz) < 0.5) return color;	// sprites
+-#if defined(PBR)
+-	if (uGlossG.x > 0.0) return color;	// PBR surfaces have their own reflection
+-#endif
+-	vec3 N = normalize(vWorldNormal.xyz);
+-	float surface = N.y > 0.7 ? uGlossC.y : (N.y < -0.7 ? uGlossC.z : uGlossC.x);
+-	if (surface <= 0.0) return color;
++	if (dot(vWorldNormal.xyz, vWorldNormal.xyz) < 0.5) return color;
++	vec3 face = normalize(vWorldNormal.xyz);
++	bool flatFace = abs(face.y) > 0.7;
++	float surface = face.y > 0.7 ? uRealC.y : (face.y < -0.7 ? uRealC.z : uRealC.x);
+ 	vec3 toEye = uCameraPos.xyz - pixelpos.xyz;
+ 	float dist = length(toEye);
+-	float fade = 1.0 - smoothstep(uGlossE.z * 0.6, uGlossE.z, dist);
+-	if (fade <= 0.0) return color;
++	float fade = 1.0 - smoothstep(uRealE.z * 0.6, uRealE.z, dist);
++	float amount = surface * fade;
+ 	vec3 V = toEye / max(dist, 0.001);
+-	if (dot(N, V) < 0.0) N = -N;
++	vec3 N = dot(face, V) < 0.0 ? -face : face;
++	vec3 base = material.Base.rgb;
++
++	// how the surface is lit as it stands, for the colour of the shine without lamps
++	vec3 lit = clamp(color.rgb / max(base, vec3(0.08)), 0.0, 1.5);
++	float level = max(lit.r, max(lit.g, lit.b));
++	vec3 litColor = lit / max(level, 0.001);
+ 
++	vec3 Nn = N;
++	float crack = 0.0;
++#if !defined(PBR)
+ 	// which way the texture runs across the surface
+ 	vec3 p1 = dFdx(pixelpos.xyz), p2 = dFdy(pixelpos.xyz);
+ 	vec2 u1 = dFdx(vTexCoord.st), u2 = dFdy(vTexCoord.st);
+@@ -1123,87 +1131,96 @@ vec4 applyGloss(vec4 color, Material material)
+ 	float scale = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+ 	T *= scale;
+ 	B *= scale;
+-
+-	// bright stands out, dark seams sink: a wide slope rounds the blocks, a narrow one gives grain
+ 	vec2 size = vec2(textureSize(tex, 0));
+ 	vec2 s1 = u1 * size, s2 = u2 * size;
+-	float lod = max(0.5 * log2(max(max(dot(s1, s1), dot(s2, s2)), 1e-8)), 0.0);	// texels per pixel
++	float lod = max(0.5 * log2(max(max(dot(s1, s1), dot(s2, s2)), 1e-8)), 0.0);
+ 	float top = floor(log2(max(size.x, size.y)));
+-	vec2 slope = glossSlope(vTexCoord.st, clamp(floor(lod + 0.5) + uGlossD.x, 0.0, top));
+-	// grain smaller than a pixel would only sparkle: it goes away with distance
+-	float grain = uGlossD.y * (1.0 - clamp(lod, 0.0, 1.0));
++	vec2 slope = glossSlope(vTexCoord.st, clamp(floor(lod + 0.5) + uRealD.x, 0.0, top));
++	float grain = uRealD.y * (1.0 - clamp(lod, 0.0, 1.0));
+ 	if (grain > 0.0) slope += glossSlope(vTexCoord.st, 0.0) * grain;
+-	slope *= uGlossA.z;
++	slope *= uRealA.z * surface;
+ 	slope /= 1.0 + length(slope) * 0.35;
+-	vec3 Nn = normalize(N - (T * slope.x + B * slope.y));
++	Nn = normalize(N - (T * slope.x + B * slope.y));
++	// joints and cracks: darker than what surrounds them
++	float fine = floor(lod + 0.5);
++	crack = clamp((glossHeight(vTexCoord.st, min(fine + 3.0, top)) - glossHeight(vTexCoord.st, fine)) * 3.0, 0.0, 1.0);
++#else
++	Nn = normalize(material.Normal);
++#endif
+ 
+-	// where the normal changes fast from pixel to pixel, widen the highlight instead of letting it flicker
+-	float roughness = uGlossA.y;
++	// wet patches, fixed in the world: pools on floors, streaks down walls, water in the cracks
++	float wet = 0.0;
++	if (uRealF.x > 0.0 && uRealF.y > 0.0)
++	{
++		vec3 p = pixelpos.xyz / (96.0 * uRealF.z);
++		if (!flatFace) p.y *= mix(1.0, 0.15, uRealG.y);
++		float n = mistNoise(p) * 0.68 + mistNoise(p * 3.1 + 7.3) * 0.32 + crack * uRealG.z * 0.35;
++		float edge = mix(0.85, 0.15, uRealF.y);
++		wet = smoothstep(edge - uRealF.w, edge + uRealF.w, n) * uRealF.x;
++	}
++	Nn = normalize(mix(Nn, N, wet * 0.7));	// water lies flat
++
++	float roughness = uRealA.y;
++	float metal = uRealI.y;
++#if defined(PBR)
++	roughness = material.Roughness;
++	metal = max(material.Metallic, uRealI.y);
++#endif
++	roughness = clamp(mix(roughness, uRealG.x, wet), 0.05, 1.0);
+ 	float a = roughness * roughness;
+ 	vec3 nx = dFdx(Nn), ny = dFdy(Nn);
+-	float a2 = clamp(a * a + min((dot(nx, nx) + dot(ny, ny)) * uGlossG.y, 0.4), 0.0005, 1.0);
+-
+-	vec3 base = material.Base.rgb;
+-	float metal = uGlossF.z;
+-	vec3 F0 = mix(vec3(uGlossF.w * 0.08), base, metal);
++	float a2 = clamp(a * a + min((dot(nx, nx) + dot(ny, ny)) * uRealE.w, 0.08), 0.0005, 1.0);
++	vec3 F0 = mix(vec3(max(uRealI.z * 0.08, wet * 0.06)), base, metal);
+ 	float NdotV = max(dot(Nn, V), 0.05);
+ 
+-	float lum = dot(base, vec3(0.299, 0.587, 0.114));
+-	float polish = mix(1.0, smoothstep(0.02, 0.45, lum), uGlossA.w);
+-
+-	// how the surface is lit here, sector colour and dynamic lights included
+-	vec3 light = clamp(color.rgb / max(base, vec3(0.08)), 0.0, 1.5);
+-	float level = max(light.r, max(light.g, light.b));
+-	vec3 lightColor = light / max(level, 0.001);
+-	float room = mix(uGlossE.y, 1.0, clamp(level, 0.0, 1.0));
+-
+-	vec3 own = base / max(max(base.r, max(base.g, base.b)), 0.001);
+-	vec3 tint = uGlossB.rgb * mix(vec3(1.0), own, uGlossB.w);
+-
+-	// fake lights, for rooms without any real one
+ 	vec3 shine = vec3(0.0);
+-	for (int i = 0; i < 3; i++)
+-	{
+-		if (float(i) >= uGlossE.w) break;
+-		float ang = uGlossD.z + float(i) * 2.0944;
+-		vec3 L = normalize(vec3(cos(ang), uGlossD.w, sin(ang)));
+-		shine += glossLight(Nn, V, L, NdotV, a2, F0) * step(0.0, dot(N, L) + 0.35);
+-	}
+-	shine *= uGlossF.y * room * lightColor;
+-
+-	// the map's own dynamic lights: torches, plasma, fireballs, muzzle flashes
+-	if (uGlossF.x > 0.0 && uLightIndex >= 0)
++	vec3 relief = vec3(0.0);
++	// the map's lights and the lamps
++	if (uLightIndex >= 0)
+ 	{
+ 		ivec4 range = CLAMP_LIGHT_RANGE(ivec4(lights[uLightIndex]) + ivec4(uLightIndex + 1));
+-		vec3 dyn = vec3(0.0);
+ 		for (int i = range.x; i < range.w; i += 4)
+ 		{
+ 			if (i >= range.y && i < range.z) continue;	// darkening lights
+ 			vec4 pos = lights[i];
+ 			vec3 toLight = pos.xyz - pixelpos.xyz;
+ 			float d = length(toLight);
+-			// a highlight reaches further than the light's glow does
+-			float reach = clamp(1.0 - d / max(pos.w * 1.5, 1.0), 0.0, 1.0);
++			float reach = clamp(1.0 - d / max(pos.w * uRealC.w, 1.0), 0.0, 1.0);
+ 			if (reach <= 0.0 || dot(N, toLight) <= 0.0) continue;
+-			dyn += lights[i + 1].rgb * glossLight(Nn, V, toLight / max(d, 0.001), NdotV, a2, F0) * reach;
++			vec3 L = toLight / max(d, 0.001);
++			vec3 lc = lights[i + 1].rgb;
++			shine += lc * glossLight(Nn, V, L, NdotV, a2, F0) * reach;
++			// the bumps catch the lamp light on one side and shade the other
++			relief += lc * clamp(1.0 - d / max(pos.w, 1.0), 0.0, 1.0) * (max(dot(Nn, L), 0.0) - dot(N, L));
+ 		}
+-		shine += dyn * uGlossF.x * 3.0;
+ 	}
++	shine *= 3.0;
++	// where there is no lamp: a soft glint seen from the player, the same on every wall
++	if (uRealD.w > 0.0)
++		shine += glossLight(Nn, V, normalize(V + vec3(0.0, 0.35, 0.0)), NdotV, a2, F0) * uRealD.w * level * litColor;
+ 
+-	float rim = pow(1.0 - NdotV, 4.0) * uGlossC.w * room;
+-
+-	float amount = surface * fade;
+-	color.rgb *= 1.0 - max(uGlossE.x * 0.6, metal * 0.45) * amount;
+-	vec3 add = tint * (shine * 2.5 + rim * lightColor) * uGlossA.x * polish;
+-	add = add / (1.0 + add / abs(uGlossG.x));	// soft limit: no white blobs
+-	if (uGlossG.w > 0.0)	// darker where the texture is darker than what surrounds it: joints and cracks
++	// the light around the player
++	if (uRealH.w > 0.0)
+ 	{
+-		float fine = floor(lod + 0.5);
+-		float crack = clamp((glossHeight(vTexCoord.st, min(fine + 3.0, top)) - glossHeight(vTexCoord.st, fine)) * 3.0, 0.0, 1.0)
+-			* uGlossG.w * amount;
+-		color.rgb *= 1.0 - crack * 0.7;
+-		add *= 1.0 - crack;
++		float near = clamp(1.0 - dist / uRealI.x, 0.0, 1.0);
++		vec3 torch = vec3(1.0, 0.94, 0.85) * (near * near * uRealH.w);
++		color.rgb += base * torch * max(dot(Nn, V), 0.0);
++		shine += glossLight(Nn, V, V, NdotV, a2, F0) * torch * 2.0;
+ 	}
++
++#if !defined(PBR)
++	color.rgb = max(color.rgb + base * relief * uRealD.z * 1.5 * amount, vec3(0.0));
++#endif
++	color.rgb *= 1.0 - max(wet * uRealE.x, metal * 0.45) * fade;
++	color.rgb *= 1.0 - crack * uRealA.w * 0.7 * amount;
++
++	vec3 own = base / max(max(base.r, max(base.g, base.b)), 0.001);
++	vec3 add = shine * uRealB.rgb * mix(vec3(1.0), own, uRealB.w) * uRealA.x * 2.5;
++#if defined(PBR)
++	add *= max(uRealG.w, wet);	// PBR surfaces already shine by themselves: this comes on top
++#endif
++	add *= 1.0 - crack * uRealA.w;
++	add = add / (1.0 + add / uRealE.y);	// soft limit: no white blobs
+ 	color.rgb += add * amount;
+ 	return color;
+ }
+@@ -1300,7 +1317,7 @@ void main()
+ 			frag = vec4(uFogColor.rgb, (1.0 - fogfactor) * frag.a * 0.75 * vColor.a);
+ 		}
+ #endif
+-		if (uGlossA.x > 0.0) frag = applyGloss(frag, material);
++		if (uRealI.w > 0.5) frag = applyReal(frag, material);
+ 		if (uNeonA.x > 0.0) frag = applyNeon(frag, material);
+ 		if (uPudA.x > 0.5) frag = applyPuddle(frag);
+ 		if (uOutlineB.y > 0.0) frag.rgb = max(frag.rgb, material.Base.rgb * uOutlineB.y);	// seen in the dark

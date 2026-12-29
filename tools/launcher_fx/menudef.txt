@@ -129,7 +129,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
 	Submenu "HD textures and sprites...", "LauncherHDMenu"
 	Submenu "Auto lights...", "LauncherLightsMenu"
-	Submenu "Gloss shader...", "GlossOptions"
+	Submenu "Realism shader...", "GlossOptions"
 	Submenu "Bloom and motion blur...", "BloomBlurOptions"
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
 	StaticText " "
