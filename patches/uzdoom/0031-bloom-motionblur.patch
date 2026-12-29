@@ -1,0 +1,262 @@
+diff --git a/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.cpp b/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.cpp
+index 74d939f..7f922e0 100644
+--- a/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.cpp
++++ b/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.cpp
+@@ -77,6 +77,40 @@ void PPBloom::UpdateTextures(int width, int height)
+ 	lastHeight = height;
+ }
+ 
++CUSTOM_CVAR(Float, gl_bloom_threshold, 1.f, CVAR_ARCHIVE)
++{
++	if (self < 0.f) self = 0.f;
++}
++CUSTOM_CVAR(Float, gl_bloom_strength, 1.f, CVAR_ARCHIVE)
++{
++	if (self < 0.f) self = 0.f;
++}
++CVAR(Bool, r_motionblur, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_motionblur_strength, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_motionblur_start, 30.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// degrees per second
++CVAR(Int, r_motionblur_samples, 6, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
++void PPMotionBlur::Render(PPRenderState *renderstate, int fixedcm)
++{
++	if (!r_motionblur || fixedcm != CM_DEFAULT || (Velocity.X == 0.f && Velocity.Y == 0.f))
++		return;
++
++	MotionBlurUniforms uniforms = {};
++	uniforms.Velocity = Velocity;
++	uniforms.Samples = clamp<int>(r_motionblur_samples, 3, 16);
++
++	renderstate->PushGroup("motionblur");
++	renderstate->Clear();
++	renderstate->Shader = &Blur;
++	renderstate->Uniforms.Set(uniforms);
++	renderstate->Viewport = screen->mScreenViewport;
++	renderstate->SetInputCurrent(0, PPFilterMode::Linear);
++	renderstate->SetOutputNext();
++	renderstate->SetNoBlend();
++	renderstate->Draw();
++	renderstate->PopGroup();
++}
++
+ void PPBloom::RenderBloom(PPRenderState *renderstate, int sceneWidth, int sceneHeight, int fixedcm)
+ {
+ 	// Only bloom things if enabled and no special fixed light mode is active
+@@ -92,6 +126,8 @@ void PPBloom::RenderBloom(PPRenderState *renderstate, int sceneWidth, int sceneH
+ 	ExtractUniforms extractUniforms;
+ 	extractUniforms.Scale = screen->SceneScale();
+ 	extractUniforms.Offset = screen->SceneOffset();
++	extractUniforms.Threshold = gl_bloom_threshold;
++	extractUniforms.Strength = gl_bloom_strength;
+ 
+ 	auto &level0 = levels[0];
+ 
+@@ -1271,7 +1307,7 @@ bool PPTonemap::Active() const
+ 
+ bool Postprocess::EffectsActive() const
+ {
+-	if (gl_bloom || gl_lens || gl_fxaa != 0 || gl_ssao != 0 || tonemap.Active())
++	if (gl_bloom || r_motionblur || gl_lens || gl_fxaa != 0 || gl_ssao != 0 || tonemap.Active())
+ 		return true;
+ 	if (gl_custompost)
+ 	{
+@@ -1288,6 +1324,7 @@ void Postprocess::Pass1(PPRenderState* state, int fixedcm, int sceneWidth, int s
+ 	exposure.Render(state, sceneWidth, sceneHeight);
+ 	customShaders.Run(state, "beforebloom");
+ 	bloom.RenderBloom(state, sceneWidth, sceneHeight, fixedcm);
++	motionblur.Render(state, fixedcm);
+ }
+ 
+ void Postprocess::Pass2(PPRenderState* state, int fixedcm, float flash, int sceneWidth, int sceneHeight)
+diff --git a/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.h b/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.h
+index 029b975..70089a2 100644
+--- a/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.h
++++ b/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.h
+@@ -391,13 +391,18 @@ struct ExtractUniforms
+ {
+ 	FVector2 Scale;
+ 	FVector2 Offset;
++	float Threshold, Strength, Padding0, Padding1;
+ 
+ 	static std::vector<UniformFieldDesc> Desc()
+ 	{
+ 		return
+ 		{
+ 			{ "Scale", UniformType::Vec2, offsetof(ExtractUniforms, Scale) },
+-			{ "Offset", UniformType::Vec2, offsetof(ExtractUniforms, Offset) }
++			{ "Offset", UniformType::Vec2, offsetof(ExtractUniforms, Offset) },
++			{ "Threshold", UniformType::Float, offsetof(ExtractUniforms, Threshold) },
++			{ "Strength", UniformType::Float, offsetof(ExtractUniforms, Strength) },
++			{ "Padding0", UniformType::Float, offsetof(ExtractUniforms, Padding0) },
++			{ "Padding1", UniformType::Float, offsetof(ExtractUniforms, Padding1) }
+ 		};
+ 	}
+ };
+@@ -923,10 +928,40 @@ private:
+ 
+ /////////////////////////////////////////////////////////////////////////////
+ 
++struct MotionBlurUniforms
++{
++	FVector2 Velocity;	// how far the picture moved during the shutter, in texture coordinates
++	int Samples;
++	float Padding0;
++
++	static std::vector<UniformFieldDesc> Desc()
++	{
++		return
++		{
++			{ "Velocity", UniformType::Vec2, offsetof(MotionBlurUniforms, Velocity) },
++			{ "Samples", UniformType::Int, offsetof(MotionBlurUniforms, Samples) },
++			{ "Padding0", UniformType::Float, offsetof(MotionBlurUniforms, Padding0) }
++		};
++	}
++};
++
++// Blur along the way the camera turned. Runs before the weapon and HUD are drawn, so those stay sharp.
++class PPMotionBlur
++{
++public:
++	void SetMotion(float x, float y) { Velocity = { x, y }; }
++	void Render(PPRenderState *renderstate, int fixedcm);
++
++private:
++	FVector2 Velocity = { 0.f, 0.f };
++	PPShader Blur = { "shaders/pp/motionblur.fp", "", MotionBlurUniforms::Desc() };
++};
++
+ class Postprocess
+ {
+ public:
+ 	PPBloom bloom;
++	PPMotionBlur motionblur;
+ 	PPLensDistort lens;
+ 	PPFXAA fxaa;
+ 	PPCameraExposure exposure;
+diff --git a/src/rendering/hwrenderer/hw_entrypoint.cpp b/src/rendering/hwrenderer/hw_entrypoint.cpp
+index f205d13..0334b07 100644
+--- a/src/rendering/hwrenderer/hw_entrypoint.cpp
++++ b/src/rendering/hwrenderer/hw_entrypoint.cpp
+@@ -15,6 +15,7 @@
+ **
+ */
+ 
++#include "hwrenderer/postprocessing/hw_postprocess.h"
+ #include "gi.h"
+ #include "a_dynlight.h"
+ #include "m_png.h"
+@@ -150,6 +151,40 @@ void CollectLights(FLevelLocals* Level, double ticFrac, const HWFrustum *frustum
+ //
+ //-----------------------------------------------------------------------------
+ 
++EXTERN_CVAR(Bool, r_motionblur)
++EXTERN_CVAR(Float, r_motionblur_strength)
++EXTERN_CVAR(Float, r_motionblur_start)
++
++// how far the view turned since the last frame, as the motion blur wants it
++static void LauncherMotion(const FRenderViewpoint& vp, bool live)
++{
++	static double lastYaw, lastPitch;
++	static uint64_t lastTime;
++	float x = 0.f, y = 0.f;
++	const uint64_t now = screen->FrameTime;
++	const double yaw = vp.Angles.Yaw.Degrees(), pitch = vp.Angles.Pitch.Degrees();
++	const double ms = (double)(now - lastTime);
++	if (live && r_motionblur && ms > 0 && ms < 100)
++	{
++		const double dyaw = deltaangle(DAngle::fromDeg(lastYaw), DAngle::fromDeg(yaw)).Degrees();
++		const double dpitch = pitch - lastPitch;
++		const double speed = sqrt(dyaw * dyaw + dpitch * dpitch) * 1000. / ms;
++		if (speed > r_motionblur_start && fabs(dyaw) < 60 && fabs(dpitch) < 45)	// (a teleport is no turn)
++		{
++			// the same length at any frame rate: what one 60th of a second shows
++			const double scale = (1000. / 60.) / ms * clamp<double>(r_motionblur_strength, 0., 3.)
++				* (speed - r_motionblur_start) / speed;
++			const double hfov = vp.FieldOfView.Degrees();
++			x = (float)clamp(dyaw / hfov * scale, -0.08, 0.08);
++			y = (float)clamp(dpitch / (hfov * 0.75) * scale, -0.08, 0.08);
++		}
++	}
++	lastYaw = yaw;
++	lastPitch = pitch;
++	lastTime = now;
++	hw_postprocess.motionblur.SetMotion(x, y);
++}
++
+ sector_t* RenderViewpoint(FRenderViewpoint& mainvp, AActor* camera, IntRect* bounds, float fov, float ratio, float fovratio, bool mainview, bool toscreen, bool isSavePic)
+ {
+ 	auto& RenderState = *screen->RenderState();
+@@ -259,6 +294,7 @@ sector_t* RenderViewpoint(FRenderViewpoint& mainvp, AActor* camera, IntRect* bou
+ 				RenderState.EnableDrawBuffers(1);
+ 			}
+ 
++			LauncherMotion(mainvp, toscreen && !isSavePic);
+ 			screen->PostProcessScene(false, cm, flash, [&]() { di->DrawEndScene2D(mainvp.sector, RenderState); });
+ 			PostProcess.Unclock();
+ 		}
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index bf3f8d8..70cf184 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -369,6 +369,7 @@ OptionMenu "OptionsMenu" protected
+ 	Submenu "$OPTMNU_AUTOMAP",			"AutomapOptions"
+ 	Submenu "$OPTMNU_HUD",				"HUDOptions"
+ 	Submenu "Gloss Shader",				"GlossOptions"
++	Submenu "Bloom & Motion Blur",		"BloomBlurOptions"
+ 	Submenu "$OPTMNU_HAPTICS",			"HapticsOptions"
+ 	Submenu "$OPTMNU_MISCELLANEOUS",	"MiscOptions"
+ 	Submenu "$OPTMNU_NETWORK",			"NetworkOptions"
+@@ -3392,3 +3393,20 @@ OptionMenu "GlossOptions" protected
+ 	Slider "Light height", "r_gloss_height", -1, 3, 0.2, 1
+ 	Slider "Fade out distance", "r_gloss_distance", 256, 6144, 256, 0
+ }
++
++OptionMenu "BloomBlurOptions" protected
++{
++	Title "BLOOM & MOTION BLUR"
++
++	StaticText "Bloom", 1
++	Option "Bloom",                         "gl_bloom", "OnOff"
++	Slider "Strength",                      "gl_bloom_strength", 0, 4, 0.1, 1
++	Slider "Threshold (lower = more glow)", "gl_bloom_threshold", 0, 1.5, 0.05, 2
++	Slider "Spread",                        "gl_bloom_amount", 0.1, 4, 0.1, 1
++	StaticText " "
++	StaticText "Motion blur (turning only)", 1
++	Option "Motion blur",                   "r_motionblur", "OnOff"
++	Slider "Strength",                      "r_motionblur_strength", 0.1, 3, 0.1, 1
++	Slider "Starts at (degrees/second)",    "r_motionblur_start", 0, 240, 10, 0
++	Slider "Quality (samples)",             "r_motionblur_samples", 4, 12, 2, 0
++}
+diff --git a/wadsrc/static/shaders/pp/bloomextract.fp b/wadsrc/static/shaders/pp/bloomextract.fp
+index f5aa833..a9ff590 100644
+--- a/wadsrc/static/shaders/pp/bloomextract.fp
++++ b/wadsrc/static/shaders/pp/bloomextract.fp
+@@ -24,5 +24,5 @@ void main()
+ {
+ 	float exposureAdjustment = texture(ExposureTexture, vec2(0.5)).x;
+ 	vec4 color = texture(SceneTexture, Offset + TexCoord * Scale);
+-	FragColor = max(vec4((color.rgb + vec3(0.001)) * exposureAdjustment - 1.0, 1.0), vec4(0));
++	FragColor = max(vec4((color.rgb + vec3(0.001)) * exposureAdjustment - Threshold, 1.0), vec4(0)) * vec4(vec3(Strength), 1.0);
+ }
+diff --git a/wadsrc/static/shaders/pp/motionblur.fp b/wadsrc/static/shaders/pp/motionblur.fp
+new file mode 100644
+index 0000000..0b0cdf7
+--- /dev/null
++++ b/wadsrc/static/shaders/pp/motionblur.fp
+@@ -0,0 +1,15 @@
++
++layout(location=0) in vec2 TexCoord;
++layout(location=0) out vec4 FragColor;
++layout(binding=0) uniform sampler2D InputTexture;
++
++void main()
++{
++	vec3 sum = vec3(0.0);
++	for (int i = 0; i < Samples; i++)
++	{
++		float t = float(i) / float(Samples - 1) - 0.5;
++		sum += texture(InputTexture, clamp(TexCoord + Velocity * t, 0.0, 1.0)).rgb;
++	}
++	FragColor = vec4(sum / float(Samples), 1.0);
++}
