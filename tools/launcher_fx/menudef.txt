@@ -123,8 +123,11 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Floor reflections...", "LauncherFloorMenu"
 	Submenu "Moving fog...", "LauncherMistMenu"
 	Submenu "Water puddles...", "LauncherPuddleMenu"
+	Submenu "Enemy outline...", "LauncherOutlineMenu"
 	Submenu "Auto neon glow...", "LauncherNeonMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
+	Submenu "Gloss shader...", "GlossOptions"
+	Submenu "Bloom and motion blur...", "BloomBlurOptions"
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
 	StaticText " "
 	StaticText "Screen recording", 1
@@ -523,4 +526,26 @@ OptionMenu "LauncherNeonListMenu"
 	TextField "List 2", "lfx_neon_block2"
 	TextField "List 3", "lfx_neon_block3"
 	TextField "List 4", "lfx_neon_block4"
+}
+
+OptionValue "LauncherOutlineMode"
+{
+	0, "One colour"
+	1, "By health (green to red)"
+	2, "Rainbow"
+}
+
+OptionMenu "LauncherOutlineMenu"
+{
+	Title "Enemy outline"
+	Option "Enemy outline", "r_outline", "OnOff"
+	Option "Colour type", "r_outline_mode", "LauncherOutlineMode"
+	ColorPicker "Enemy colour", "r_outline_color"
+	Slider "Thickness", "r_outline_width", 0.5, 8.0, 0.5, 1
+	Slider "Soft glow", "r_outline_glow", 0.0, 1.0, 0.05, 2
+	Slider "Pulse", "r_outline_pulse", 0.0, 1.0, 0.05, 2
+	Slider "Range", "r_outline_range", 256.0, 8192.0, 256.0, 0
+	StaticText " "
+	Option "Outline items too", "r_outline_items", "OnOff"
+	ColorPicker "Item colour", "r_outline_itemcolor"
 }
