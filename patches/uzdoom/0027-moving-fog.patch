@@ -1,0 +1,325 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index 987f3e1..6c7ea5a 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -114,6 +114,56 @@ CVAR(Float, r_env_gloss, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_env_metal, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_env_dark, 0.55f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ 
++// Mist: drifting fog in the air and lying on the floor, worked out per pixel.
++CVAR(Bool, r_mist, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_density, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_ground, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_height, 32.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_size, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_speed, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_wind, 45.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_puffs, 0.8f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_start, 64.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_max, 0.85f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Color, r_mist_color, 0x8a94a8, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_light, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_mist_clear, 96.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Int, r_mist_quality, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
++
++static void LauncherMistUniforms(float a[4], float b[4], float c[4], float d[4], float e[4])
++{
++	const PalEntry tint((uint32_t)r_mist_color);
++	const double seconds = (double)screen->FrameTime / 1000.;
++	const double angle = r_mist_wind * 0.017453292519943295;
++	const double drift = seconds * clamp<float>(r_mist_speed, 0.f, 8.f) * 24.;
++	const float size = clamp<float>(r_mist_size, 0.2f, 6.f);
++	const float follow = clamp<float>(r_mist_light, 0.f, 1.f);
++	const float shade = 1.f - follow + follow * launcher_mistplayer[3];
++	a[0] = clamp<float>(r_mist_density, 0.f, 6.f);
++	a[1] = clamp<float>(r_mist_ground, 0.f, 8.f);
++	a[2] = clamp<float>(r_mist_height, 4.f, 256.f);
++	a[3] = clamp<float>(r_mist_max, 0.f, 1.f);
++	b[0] = tint.r / 255.f * shade;
++	b[1] = tint.g / 255.f * shade;
++	b[2] = tint.b / 255.f * shade;
++	b[3] = clamp<float>(r_mist_puffs, 0.f, 1.f);
++	// (kept small, so the noise stays sharp after hours of play)
++	c[0] = (float)fmod(cos(angle) * drift / size, 25600.);
++	c[1] = (float)fmod(sin(angle) * drift / size, 25600.);
++	c[2] = 1.f / size;
++	c[3] = clamp<float>(r_mist_start, 0.f, 2048.f);
++	d[0] = launcher_mistplayer[0];
++	d[1] = launcher_mistplayer[1];
++	d[2] = launcher_mistplayer[2];
++	d[3] = clamp<float>(r_mist_clear, 0.f, 512.f);
++	const int quality = clamp<int>(r_mist_quality, 0, 2);
++	e[0] = quality == 0 ? 3.f : quality == 1 ? 6.f : 12.f;
++	e[1] = (float)fmod(seconds * clamp<float>(r_mist_speed, 0.f, 8.f) * 7., 25600.);
++	e[2] = 0.f;
++	e[3] = 0.f;
++}
++
+ void LauncherEnvUniforms(float a[4], float b[4], float c[4], float d[4])
+ {
+ 	const PalEntry tint((uint32_t)r_env_color);
+@@ -208,6 +258,17 @@ bool FGLRenderState::ApplyShader()
+ 	activeShader->muEnvB.Set(envB);
+ 	activeShader->muEnvC.Set(envC);
+ 	activeShader->muEnvD.Set(envD);
++	float mistA[4], mistB[4], mistC[4], mistD[4], mistE[4] = {};
++	if (mMist && r_mist)
++	{
++		LauncherMistUniforms(mistA, mistB, mistC, mistD, mistE);
++		mistE[2] = mRenderStyle.DestAlpha == STYLEALPHA_One ? 1.f : 0.f;	// additive: fade it, add no mist
++		activeShader->muMistA.Set(mistA);
++		activeShader->muMistB.Set(mistB);
++		activeShader->muMistC.Set(mistC);
++		activeShader->muMistD.Set(mistD);
++	}
++	activeShader->muMistE.Set(mistE);
+ 	activeShader->muGhostA.Set(mGhostPlayer);
+ 	activeShader->muGhostB.Set(ghost);
+ 	activeShader->muAddColor.Set(mStreamData.uAddColor);
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index 4501dff..3e0ed0b 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -612,6 +612,11 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		uniform vec4 uEnvB;
+ 		uniform vec4 uEnvC;
+ 		uniform vec4 uEnvD;
++		uniform vec4 uMistA;
++		uniform vec4 uMistB;
++		uniform vec4 uMistC;
++		uniform vec4 uMistD;
++		uniform vec4 uMistE;
+ 		uniform vec4 uGhostA;
+ 		uniform vec4 uGhostB;
+ 
+@@ -1089,6 +1094,11 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muEnvB.Init(hShader, "uEnvB");
+ 	muEnvC.Init(hShader, "uEnvC");
+ 	muEnvD.Init(hShader, "uEnvD");
++	muMistA.Init(hShader, "uMistA");
++	muMistB.Init(hShader, "uMistB");
++	muMistC.Init(hShader, "uMistC");
++	muMistD.Init(hShader, "uMistD");
++	muMistE.Init(hShader, "uMistE");
+ 	muGhostA.Init(hShader, "uGhostA");
+ 	muGhostB.Init(hShader, "uGhostB");
+ 	muAddColor.Init(hShader, "uAddColor");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index 2300364..7391230 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -285,6 +285,11 @@ private:
+ 	FBufferedUniform4f muEnvB;
+ 	FBufferedUniform4f muEnvC;
+ 	FBufferedUniform4f muEnvD;
++	FBufferedUniform4f muMistA;
++	FBufferedUniform4f muMistB;
++	FBufferedUniform4f muMistC;
++	FBufferedUniform4f muMistD;
++	FBufferedUniform4f muMistE;
+ 	FBufferedUniform4f muGhostA;
+ 	FBufferedUniform4f muGhostB;
+ 	FBufferedUniform1f muTimer;
+diff --git a/src/common/rendering/hwrenderer/data/hw_renderstate.h b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+index 1c95d82..192b927 100644
+--- a/src/common/rendering/hwrenderer/data/hw_renderstate.h
++++ b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+@@ -372,6 +372,9 @@ struct FDrawBatch
+ 	unsigned mergedIndices = 0;		// merged batches: index count after triangulation
+ };
+ 
++// for the mist: where the player is (x, floor height, y) and how bright his room is, written each game tic
++inline float launcher_mistplayer[4] = { 0.f, 0.f, 0.f, 1.f };
++
+ class FRenderState
+ {
+ protected:
+@@ -459,6 +462,15 @@ public:
+ 	int mGhostMode = 0;
+ 	float mGhostPlayer[4] = {};	// where the player is (x, height, y), and the radius seen through
+ 	float mGhostInfo[4] = {};	// mode, opacity, height of the player's feet
++	// mist is for the world only: not the sky, not the 2D drawing
++	bool mMist = false;
++	void SetMist(bool on)
++	{
++		if (on == mMist) return;
++		if (mPendingBatches) FlushBatches(BB_Immediate);
++		mMist = on;
++	}
++
+ 	void SetGhostMode(int mode)
+ 	{
+ 		if (mode == mGhostMode) return;
+diff --git a/src/p_tick.cpp b/src/p_tick.cpp
+index 8252475..3a739bc 100644
+--- a/src/p_tick.cpp
++++ b/src/p_tick.cpp
+@@ -22,6 +22,7 @@
+ #include "g_levellocals.h"
+ #include "r_utility.h"
+ #include "p_effect.h"
++#include "hw_renderstate.h"
+ #include "c_console.h"
+ #include "b_bot.h"
+ #include "doomstat.h"
+@@ -249,6 +250,22 @@ static void P_LauncherAutoAim(AActor* mo)
+ 	if (target) mo->Angles.Pitch = pitch;
+ }
+ 
++// What the mist shader needs to know of the player (launcher_mistplayer, hw_renderstate.h).
++
++static void P_LauncherMist(player_t* player)
++{
++	AActor* mo = player->mo;
++	if (!mo) return;
++	const double floor = mo->floorz;
++	// eased, so the mist does not jump on stairs
++	if (fabs(floor - launcher_mistplayer[1]) > 384.) launcher_mistplayer[1] = float(floor);
++	else launcher_mistplayer[1] += float((floor - launcher_mistplayer[1]) * 0.08);
++	launcher_mistplayer[0] = float(mo->X());
++	launcher_mistplayer[2] = float(mo->Y());
++	const double light = clamp(mo->Sector->lightlevel / 160., 0.25, 1.);
++	launcher_mistplayer[3] += float((light - launcher_mistplayer[3]) * 0.1);
++}
++
+ static void P_LauncherControls(player_t* player)
+ {
+ 	AActor* mo = player->mo;
+@@ -512,6 +529,7 @@ void P_Ticker (void)
+ 			if (Level->PlayerInGame(i))
+ 			{
+ 				P_LauncherControls(Level->Players[i]);
++				if (i == consoleplayer) P_LauncherMist(Level->Players[i]);
+ 				P_PlayerThink(Level->Players[i]);
+ 			}
+ 
+diff --git a/src/rendering/hwrenderer/scene/hw_drawinfo.cpp b/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
+index e6d8a33..ec01969 100644
+--- a/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
++++ b/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
+@@ -581,6 +581,7 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+ {
+ 	const auto &vp = Viewpoint;
+ 	RenderAll.Clock();
++	state.SetMist(true);
+ 
+ 	state.SetDepthMask(true);
+ 
+@@ -656,6 +657,8 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+ 		state.SetDepthMask(true);
+ 	}
+ 
++	state.SetMist(false);
++
+ 	RenderAll.Unclock();
+ }
+ 
+@@ -668,6 +671,7 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+ void HWDrawInfo::RenderTranslucent(FRenderState &state)
+ {
+ 	RenderAll.Clock();
++	state.SetMist(true);
+ 
+ 	// final pass: translucent stuff
+ 	state.AlphaFunc(Alpha_GEqual, gl_mask_sprite_threshold);
+@@ -684,6 +688,8 @@ void HWDrawInfo::RenderTranslucent(FRenderState &state)
+ 	state.AlphaFunc(Alpha_GEqual, 0.5f);
+ 	state.SetDepthMask(true);
+ 
++	state.SetMist(false);
++
+ 	RenderAll.Unclock();
+ }
+ 
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 3ee3c80..af41ae9 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -868,6 +868,78 @@ float ghostDistance()
+ }
+ #endif
+ 
++#ifndef DIRECT_COPY
++// Mist. uMistA: air density, floor density, floor layer height, limit. uMistB: colour, puffiness.
++// uMistC: wind offset x and y, 1 / puff size, start distance. uMistD: the player (x, floor, y), clearing
++// radius. uMistE: samples (0 = off), churn time, additive surface.
++float mistHash(vec3 p)
++{
++	p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
++	p *= 17.0;
++	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
++}
++
++float mistNoise(vec3 p)
++{
++	vec3 i = floor(p);
++	vec3 f = fract(p);
++	f = f * f * (3.0 - 2.0 * f);
++	return mix(
++		mix(mix(mistHash(i), mistHash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(mistHash(i + vec3(0.0, 1.0, 0.0)), mistHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
++		mix(mix(mistHash(i + vec3(0.0, 0.0, 1.0)), mistHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(mistHash(i + vec3(0.0, 1.0, 1.0)), mistHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
++}
++
++float mistPuff(vec3 p)
++{
++	vec3 q = vec3(p.x * uMistC.z + uMistC.x, p.y * uMistC.z * 2.0 - uMistE.y * 0.4, p.z * uMistC.z + uMistC.y);
++	float n = mistNoise(q / 64.0) * 0.67 + mistNoise(q / 23.0 + vec3(uMistE.y / 40.0)) * 0.33;
++	return mix(1.0, smoothstep(0.32, 0.72, n) * 2.2, uMistB.w);
++}
++
++vec4 applyMist(vec4 color)
++{
++	vec3 cam = uCameraPos.xyz;
++	vec3 ray = pixelpos.xyz - cam;
++	float dist = length(ray);
++	float far = min(dist, 2048.0);
++	float begin = uMistC.w;
++	if (far <= begin) return color;
++	vec3 dir = ray / max(dist, 1.0);
++
++	// in the air: more with distance, in slow big clouds
++	float thick = (far - begin) * uMistA.x * 0.0005 * mistPuff(cam + dir * (begin + (far - begin) * 0.6));
++
++	// on the floor: walk the part of the view ray that is inside the layer
++	float top = uMistD.y + uMistA.z * 3.0;
++	float from = begin;
++	float to = far;
++	if (dir.y < -0.0001) from = max(begin, (top - cam.y) / dir.y);
++	else if (cam.y > top) to = 0.0;
++	else to = min(far, (top - cam.y) / max(dir.y, 0.0001));
++	if (to > from && uMistA.y > 0.0)
++	{
++		float steps = uMistE.x;
++		float stride = (to - from) / steps;
++		// each pixel starts a little differently, which hides the steps
++		float shift = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
++		float sum = 0.0;
++		for (int i = 0; i < 12; i++)
++		{
++			if (float(i) >= steps) break;
++			vec3 p = cam + dir * (from + stride * (float(i) + shift));
++			float d = exp(-max(p.y - uMistD.y, 0.0) / uMistA.z) * mistPuff(p);
++			if (uMistD.w > 0.0) d *= smoothstep(uMistD.w * 0.35, uMistD.w, distance(p.xz, uMistD.xz));
++			sum += d;
++		}
++		thick += sum * stride * uMistA.y * 0.006;
++	}
++
++	float amount = (1.0 - exp(-thick)) * uMistA.w;
++	if (uMistE.z > 0.5) return vec4(color.rgb * (1.0 - amount), color.a);
++	return vec4(mix(color.rgb, uMistB.rgb, amount), color.a);
++}
++#endif
++
+ void main()
+ {
+ #if defined(NO_CLIPDISTANCE_SUPPORT) && defined(CLIP_EMULATION)
+@@ -959,6 +1031,7 @@ void main()
+ 			frag = vec4(uFogColor.rgb, (1.0 - fogfactor) * frag.a * 0.75 * vColor.a);
+ 		}
+ #endif
++		if (uMistE.x > 0.5) frag = applyMist(frag);
+ 	}
+ 	else // simple 2D (uses the fog color to add a color overlay)
+ 	{

@@ -121,6 +121,7 @@ OptionMenu "LauncherEffectsMenu"
 	StaticText "Graphics", 1
 	Submenu "PBR reflection...", "LauncherEnvMenu"
 	Submenu "Floor reflections...", "LauncherFloorMenu"
+	Submenu "Moving fog...", "LauncherMistMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
 	StaticText " "
@@ -426,4 +427,40 @@ OptionMenu "LauncherStatsMenu"
 	ColorPicker "Flash colour", "lfx_st_flashcolor"
 	ColorPicker "Completed colour", "lfx_st_donecolor"
 	Option "Rainbow labels", "lfx_st_rgb", "OnOff"
+}
+
+OptionValue "LauncherMistQuality"
+{
+	0, "Low (fastest)"
+	1, "Medium"
+	2, "High"
+}
+
+OptionMenu "LauncherMistMenu"
+{
+	Title "Moving fog"
+	Option "Moving fog", "r_mist", "OnOff"
+	Option "Quality", "r_mist_quality", "LauncherMistQuality"
+	SafeCommand "Preset: horror", "r_mist true; r_mist_density 1.5; r_mist_ground 2.0; r_mist_height 32; r_mist_puffs 0.8; r_mist_speed 0.6; r_mist_max 0.9; r_mist_color \"6a 70 80\""
+	SafeCommand "Preset: swamp", "r_mist true; r_mist_density 0.6; r_mist_ground 4.0; r_mist_height 24; r_mist_puffs 0.9; r_mist_speed 0.4; r_mist_max 0.9; r_mist_color \"6e 8a 58\""
+	SafeCommand "Preset: dust storm", "r_mist true; r_mist_density 2.0; r_mist_ground 1.0; r_mist_height 96; r_mist_puffs 0.7; r_mist_speed 4.0; r_mist_max 0.85; r_mist_color \"b0 8c 60\""
+	StaticText " "
+	StaticText "In the air", 1
+	Slider "Air fog", "r_mist_density", 0.0, 6.0, 0.1, 1
+	Slider "Starts this far away", "r_mist_start", 0.0, 1024.0, 32.0, 0
+	StaticText " "
+	StaticText "On the floor", 1
+	Slider "Floor fog", "r_mist_ground", 0.0, 8.0, 0.1, 1
+	Slider "Floor fog height", "r_mist_height", 4.0, 160.0, 4.0, 0
+	Slider "Clear space around you", "r_mist_clear", 0.0, 512.0, 16.0, 0
+	StaticText " "
+	StaticText "Movement and look", 1
+	Slider "Wind speed", "r_mist_speed", 0.0, 8.0, 0.2, 1
+	Slider "Wind direction", "r_mist_wind", 0.0, 345.0, 15.0, 0
+	Slider "Cloud size", "r_mist_size", 0.2, 6.0, 0.2, 1
+	Slider "Patchiness", "r_mist_puffs", 0.0, 1.0, 0.05, 2
+	StaticText "0 = rata, 1 = berkepul-kepul."
+	Slider "Thickest it gets", "r_mist_max", 0.1, 1.0, 0.05, 2
+	ColorPicker "Colour", "r_mist_color"
+	Slider "Darker in dark rooms", "r_mist_light", 0.0, 1.0, 0.05, 2
 }
