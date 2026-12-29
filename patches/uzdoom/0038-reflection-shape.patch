@@ -1,0 +1,195 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index da53b12..87001ab 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -351,6 +351,10 @@ CVAR(Float, r_real_torch, 0.25f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_real_torchsize, 320.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_real_metal, 0.05f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_real_specular, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_waterflat, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_joints, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_smooth, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_real_big, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Color, r_real_color, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(String, r_real_mine, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// the look the user saved
+ 
+@@ -389,6 +393,10 @@ static const char* const LauncherRealNames[] = {
+ 	"r_real_metal",
+ 	"r_real_specular",
+ 	"r_real_color",
++	"r_real_waterflat",
++	"r_real_joints",
++	"r_real_smooth",
++	"r_real_big",
+ };
+ 
+ static void LauncherRealSet(const char* name, const char* value)
+@@ -453,8 +461,8 @@ CCMD(r_real_preset)
+ 	LauncherRealSet("lfx_al_size", which == 2 ? "144" : "176");
+ }
+ 
+-// uReal[0..8], nine vec4
+-static void LauncherRealUniforms(float u[9][4])
++// uReal[0..9], ten vec4
++static void LauncherRealUniforms(float u[10][4])
+ {
+ 	u[0][0] = clamp<float>(r_real_shine, 0.0f, 4.0f);
+ 	u[0][1] = clamp<float>(r_real_rough, 0.08f, 1.0f);
+@@ -488,6 +496,10 @@ static void LauncherRealUniforms(float u[9][4])
+ 	u[8][0] = clamp<float>(r_real_torchsize, 64.0f, 1024.0f);
+ 	u[8][1] = clamp<float>(r_real_metal, 0.0f, 1.0f);
+ 	u[8][2] = clamp<float>(r_real_specular, 0.0f, 1.0f);
++	u[9][0] = clamp<float>(r_real_waterflat, 0.f, 1.f);
++	u[9][1] = clamp<float>(r_real_joints, 0.f, 1.f);
++	u[9][2] = clamp<float>(r_real_smooth, 0.f, 1.f);
++	u[9][3] = clamp<float>(r_real_big, 0.f, 2.f);
+ 	const PalEntry tint((uint32_t)r_real_color);
+ 	u[1][0] = tint.r / 255.f;
+ 	u[1][1] = tint.g / 255.f;
+@@ -592,7 +604,7 @@ bool FGLRenderState::ApplyShader()
+ 		activeShader->muNeonB.Set(neonB);
+ 	}
+ 	activeShader->muNeonA.Set(neonA);
+-	float real[9][4] = {};
++	float real[10][4] = {};
+ 	if (mMist && r_real)	// (mMist: the world is being drawn)
+ 	{
+ 		LauncherRealUniforms(real);
+@@ -608,6 +620,7 @@ bool FGLRenderState::ApplyShader()
+ 	activeShader->muRealG.Set(real[6]);
+ 	activeShader->muRealH.Set(real[7]);
+ 	activeShader->muRealI.Set(real[8]);
++	activeShader->muRealJ.Set(real[9]);
+ 	const float outlineB[4] = { mOutlineGlow, mMinLight, 0.f, 0.f };
+ 	activeShader->muOutlineA.Set(mOutline);
+ 	activeShader->muOutlineB.Set(outlineB);
+diff --git a/src/common/rendering/gl/gl_shader.cpp b/src/common/rendering/gl/gl_shader.cpp
+index 82a2607..d43ebe9 100644
+--- a/src/common/rendering/gl/gl_shader.cpp
++++ b/src/common/rendering/gl/gl_shader.cpp
+@@ -629,6 +629,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 		uniform vec4 uRealG;
+ 		uniform vec4 uRealH;
+ 		uniform vec4 uRealI;
++		uniform vec4 uRealJ;
+ 		uniform vec4 uNeonA;
+ 		uniform vec4 uNeonB;
+ 		uniform vec4 uOutlineA;
+@@ -1127,6 +1128,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump, const char *
+ 	muRealG.Init(hShader, "uRealG");
+ 	muRealH.Init(hShader, "uRealH");
+ 	muRealI.Init(hShader, "uRealI");
++	muRealJ.Init(hShader, "uRealJ");
+ 	muNeonA.Init(hShader, "uNeonA");
+ 	muNeonB.Init(hShader, "uNeonB");
+ 	muOutlineA.Init(hShader, "uOutlineA");
+diff --git a/src/common/rendering/gl/gl_shader.h b/src/common/rendering/gl/gl_shader.h
+index c226d9c..ed9f983 100644
+--- a/src/common/rendering/gl/gl_shader.h
++++ b/src/common/rendering/gl/gl_shader.h
+@@ -304,6 +304,7 @@ private:
+ 	FBufferedUniform4f muRealG;
+ 	FBufferedUniform4f muRealH;
+ 	FBufferedUniform4f muRealI;
++	FBufferedUniform4f muRealJ;
+ 	FBufferedUniform4f muOutlineA;
+ 	FBufferedUniform4f muOutlineB;
+ 	FBufferedUniform4f muGhostA;
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index 4bd6a03..1e33b76 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -3397,6 +3397,7 @@ OptionMenu "GlossOptions" protected
+ 	Slider "Patch size", "r_real_patch", 0.25, 4, 0.25, 2
+ 	Slider "Patch edge softness", "r_real_soft", 0.01, 0.4, 0.01, 2
+ 	Slider "Roughness when wet", "r_real_wetrough", 0.05, 0.6, 0.01, 2
++	Slider "Water flatness (low = follows shape)", "r_real_waterflat", 0, 1, 0.05, 2
+ 	Slider "Wet darkening", "r_real_wetdark", 0, 1, 0.05, 2
+ 	Slider "Streaks down walls", "r_real_streaks", 0, 1, 0.1, 1
+ 	Slider "Water in cracks", "r_real_cracks", 0, 1, 0.1, 1
+@@ -3404,6 +3405,9 @@ OptionMenu "GlossOptions" protected
+ 	StaticText "Relief", 1
+ 	Slider "Bump depth", "r_real_bump", 0, 6, 0.25, 2
+ 	Slider "Bevel roundness", "r_real_round", 0, 5, 1, 0
++	Slider "Joint break (no shine in gaps)", "r_real_joints", 0, 1, 0.05, 2
++	Slider "Shape smoothness", "r_real_smooth", 0, 1, 0.05, 2
++	Slider "Big block shape", "r_real_big", 0, 2, 0.1, 1
+ 	Slider "Fine grain", "r_real_grain", 0, 2, 0.05, 2
+ 	Slider "Relief in lamp light", "r_real_shade", 0, 3, 0.1, 1
+ 	Slider "Shadow in cracks", "r_real_cavity", 0, 1, 0.05, 2
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 5038397..050dbfe 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -1064,11 +1064,13 @@ vec4 applyPuddle(vec4 color)
+ // uRealG: roughness when wet, streaks down walls, water in the cracks, shine on PBR surfaces
+ // uRealH: darkness, keep bright rooms, cold shadows, light around the player
+ // uRealI: size of that light, metallic, specular, 1 on surfaces and 0 on sprites
++// uRealJ: how flat water lies, joints break the reflection, smoothness of the shape, big block shape
+ float glossHeight(vec2 uv, float lod)
+ {
+ 	vec2 size = vec2(textureSize(tex, int(lod)));
+ 	vec2 p = uv * size - 0.5;
+ 	vec2 f = fract(p);
++	f = f * f * (3.0 - 2.0 * f);	// no creases at the texel edges
+ 	vec2 base = (floor(p) + 0.5) / size;
+ 	vec2 one = 1.0 / size;
+ 	const vec3 W = vec3(0.299, 0.587, 0.114);
+@@ -1086,6 +1088,16 @@ vec2 glossSlope(vec2 uv, float lod)
+ 		glossHeight(uv + vec2(0.0, d.y), lod) - glossHeight(uv - vec2(0.0, d.y), lod));
+ }
+ 
++// slope between two mip levels, so that the smoothness slider has no steps
++vec2 glossSlopeAt(vec2 uv, float level, float top)
++{
++	level = clamp(level, 0.0, top);
++	float low = floor(level);
++	vec2 a = glossSlope(uv, low);
++	if (level - low < 0.01) return a;
++	return mix(a, glossSlope(uv, min(low + 1.0, top)), level - low);
++}
++
+ // one light: Cook-Torrance with a GGX distribution, Smith visibility and Schlick Fresnel
+ vec3 glossLight(vec3 N, vec3 V, vec3 L, float NdotV, float a2, vec3 F0)
+ {
+@@ -1135,8 +1147,10 @@ vec4 applyReal(vec4 color, Material material)
+ 	vec2 s1 = u1 * size, s2 = u2 * size;
+ 	float lod = max(0.5 * log2(max(max(dot(s1, s1), dot(s2, s2)), 1e-8)), 0.0);
+ 	float top = floor(log2(max(size.x, size.y)));
+-	vec2 slope = glossSlope(vTexCoord.st, clamp(floor(lod + 0.5) + uRealD.x, 0.0, top));
+-	float grain = uRealD.y * (1.0 - clamp(lod, 0.0, 1.0));
++	float shape = lod + uRealD.x + uRealJ.z * 2.0;
++	vec2 slope = glossSlopeAt(vTexCoord.st, shape, top);
++	if (uRealJ.w > 0.0) slope += glossSlopeAt(vTexCoord.st, shape + 2.0, top) * uRealJ.w;
++	float grain = uRealD.y * (1.0 - clamp(lod, 0.0, 1.0)) * (1.0 - uRealJ.z);
+ 	if (grain > 0.0) slope += glossSlope(vTexCoord.st, 0.0) * grain;
+ 	slope *= uRealA.z * surface;
+ 	slope /= 1.0 + length(slope) * 0.35;
+@@ -1158,7 +1172,8 @@ vec4 applyReal(vec4 color, Material material)
+ 		float edge = mix(0.85, 0.15, uRealF.y);
+ 		wet = smoothstep(edge - uRealF.w, edge + uRealF.w, n) * uRealF.x;
+ 	}
+-	Nn = normalize(mix(Nn, N, wet * 0.7));	// water lies flat
++	Nn = normalize(mix(Nn, N, wet * uRealJ.x));	// water lies flat
++	float joint = smoothstep(0.05, 0.45, crack) * uRealJ.y;
+ 
+ 	float roughness = uRealA.y;
+ 	float metal = uRealI.y;
+@@ -1166,7 +1181,7 @@ vec4 applyReal(vec4 color, Material material)
+ 	roughness = material.Roughness;
+ 	metal = max(material.Metallic, uRealI.y);
+ #endif
+-	roughness = clamp(mix(roughness, uRealG.x, wet), 0.05, 1.0);
++	roughness = clamp(mix(mix(roughness, uRealG.x, wet), 0.9, joint), 0.05, 1.0);	// joints stay dull
+ 	float a = roughness * roughness;
+ 	vec3 nx = dFdx(Nn), ny = dFdy(Nn);
+ 	float a2 = clamp(a * a + min((dot(nx, nx) + dot(ny, ny)) * uRealE.w, 0.08), 0.0005, 1.0);
+@@ -1219,7 +1234,7 @@ vec4 applyReal(vec4 color, Material material)
+ #if defined(PBR)
+ 	add *= max(uRealG.w, wet);	// PBR surfaces already shine by themselves: this comes on top
+ #endif
+-	add *= 1.0 - crack * uRealA.w;
++	add *= (1.0 - crack * uRealA.w) * (1.0 - joint * 0.9);
+ 	add = add / (1.0 + add / uRealE.y);	// soft limit: no white blobs
+ 	color.rgb += add * amount;
+ 	return color;
