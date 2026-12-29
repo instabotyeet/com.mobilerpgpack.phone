@@ -6,14 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,20 +46,33 @@ internal fun MenuPad(state: Int, onKeyboard: () -> Unit) {
 
 @Composable
 private fun BoxScope.MenuKeys() {
-    Column(modifier = Modifier.align(Alignment.BottomStart), horizontalAlignment = Alignment.CenterHorizontally) {
-        PadButton("▲", repeats = true) { send(KeyEvent.KEYCODE_DPAD_UP) }
-        Row {
-            PadButton("◀", repeats = true) { send(KeyEvent.KEYCODE_DPAD_LEFT) }
-            Spacer(Modifier.width(56.dp))
-            PadButton("▶", repeats = true) { send(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        }
-        PadButton("▼", repeats = true) { send(KeyEvent.KEYCODE_DPAD_DOWN) }
+    // one round pad, away from the corner where a thumb can reach it
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .padding(start = 44.dp, bottom = 12.dp)
+            .size(164.dp)
+            .clip(CircleShape)
+            .background(Color(0x55101620))
+            .border(1.dp, Color(0x33FFFFFF), CircleShape)
+            .padding(4.dp)
+    ) {
+        PadKey("▲", Modifier.align(Alignment.TopCenter), KeyEvent.KEYCODE_DPAD_UP)
+        PadKey("◀", Modifier.align(Alignment.CenterStart), KeyEvent.KEYCODE_DPAD_LEFT)
+        PadKey("▶", Modifier.align(Alignment.CenterEnd), KeyEvent.KEYCODE_DPAD_RIGHT)
+        PadKey("▼", Modifier.align(Alignment.BottomCenter), KeyEvent.KEYCODE_DPAD_DOWN)
     }
-    Column(modifier = Modifier.align(Alignment.BottomEnd)) {
-        PadButton("ENTER", width = 92.dp) { send(KeyEvent.KEYCODE_ENTER) }
-        Spacer(Modifier.height(12.dp))
-    }
+    PadButton(
+        "ENTER",
+        Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 44.dp),
+        width = 112.dp,
+        color = Color(0xCC8E2323)
+    ) { send(KeyEvent.KEYCODE_ENTER) }
 }
+
+@Composable
+private fun PadKey(label: String, modifier: Modifier, keyCode: Int) =
+    PadButton(label, modifier, width = 52.dp, height = 52.dp, repeats = true) { send(keyCode) }
 
 private fun send(keyCode: Int) = onKeyDown(keyCode, delayBeforeKeyRelease = 50L)
 
@@ -72,15 +81,17 @@ private fun PadButton(
     label: String,
     modifier: Modifier = Modifier,
     width: Dp = 56.dp,
+    height: Dp = 56.dp,
+    color: Color = Color(0x99151B24),
     repeats: Boolean = false,
     onPress: () -> Unit
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(height / 2)
     Box(
         modifier = modifier
-            .size(width, 56.dp)
+            .size(width, height)
             .clip(shape)
-            .background(Color(0x99151B24))
+            .background(color)
             .border(1.dp, Color(0x66FFFFFF), shape)
             .pointerInput(label) {
                 detectTapGestures(onPress = {

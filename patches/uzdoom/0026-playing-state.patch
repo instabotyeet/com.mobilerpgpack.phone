@@ -1,0 +1,35 @@
+diff --git a/src/common/platform/posix/sdl/i_main.cpp b/src/common/platform/posix/sdl/i_main.cpp
+index 1828090..aacd6cd 100644
+--- a/src/common/platform/posix/sdl/i_main.cpp
++++ b/src/common/platform/posix/sdl/i_main.cpp
+@@ -314,6 +314,7 @@ int main (int argc, char **argv)
+ 
+ #ifdef ANDROID
+ #include "menustate.h"
++#include "gamestate.h"
+ #include "i_soundinternal.h"
+ extern bool StartScreenRendered;
+ // (atomic: the launcher sets it through JNA from its own thread, the renderers read it when they build shaders)
+@@ -326,9 +327,14 @@ static std::atomic<int> g_launcherMenuActive{MENU_Off};
+ 
+ static std::atomic<bool> g_launcherConsole{false};
+ 
++// false until a game is really running: loading, the title screen and its demos take the menu's few buttons
++static std::atomic<bool> g_launcherPlaying{false};
++extern bool demoplayback;
++
+ void I_PublishAndroidFrameState()
+ {
+ 	g_launcherMenuActive.store(menuactive, std::memory_order_relaxed);
++	g_launcherPlaying.store(!demoplayback && gamestate != GS_STARTUP && gamestate != GS_DEMOSCREEN && gamestate != GS_TITLELEVEL, std::memory_order_relaxed);
+ 	g_launcherConsole.store(ConsoleState == c_down || ConsoleState == c_falling, std::memory_order_relaxed);
+ }
+ 
+@@ -353,6 +359,7 @@ __attribute__((used)) __attribute__((visibility("default")))
+ int launcherUiState() {
+     // 0 the game, 1 a menu, 2 the console
+     if (g_launcherConsole.load(std::memory_order_relaxed)) return 2;
++    if (!g_launcherPlaying.load(std::memory_order_relaxed)) return 1;
+     return g_launcherMenuActive.load(std::memory_order_relaxed) == MENU_Off ? 0 : 1;
+ }
+ __attribute__((used)) __attribute__((visibility("default")))
