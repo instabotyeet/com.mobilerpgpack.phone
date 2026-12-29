@@ -128,6 +128,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Auto neon glow...", "LauncherNeonMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
 	Submenu "HD textures and sprites...", "LauncherHDMenu"
+	Submenu "Auto lights...", "LauncherLightsMenu"
 	Submenu "Gloss shader...", "GlossOptions"
 	Submenu "Bloom and motion blur...", "BloomBlurOptions"
 	Slider "Dynamic light range (0 = no limit)", "r_lightrange", 0.0, 4096.0, 128.0, 0
@@ -579,4 +580,29 @@ OptionMenu "LauncherDarkMenu" protected
 	StaticText " "
 	Slider "Enemies", "r_minlight_enemy", 0, 1, 0.05, 2
 	Slider "Items", "r_minlight_items", 0, 1, 0.05, 2
+}
+
+OptionMenu "LauncherLightsMenu" protected
+{
+	Title "AUTO LIGHTS"
+	StaticText "Real lights where the map only paints them"
+	Option "Auto lights", "lfx_al", "OnOff"
+	StaticText " "
+	Slider "Light size", "lfx_al_size", 64, 512, 16, 0
+	Slider "Brightness", "lfx_al_bright", 0.1, 1.5, 0.05, 2
+	StaticText " "
+	StaticText "Where", 1
+	Option "Lamp ceilings and floors", "lfx_al_planes", "OnOff"
+	Option "Lamp walls and screens", "lfx_al_walls", "OnOff"
+	Option "Nukage, lava, blood", "lfx_al_liquids", "OnOff"
+	Option "Bright rooms", "lfx_al_rooms", "OnOff"
+	Slider "Gap between lamps", "lfx_al_spacing", 96, 384, 16, 0
+	StaticText " "
+	StaticText "Speed", 1
+	Slider "Most lamps at once", "lfx_al_max", 8, 128, 8, 0
+	Slider "Lamp distance", "lfx_al_range", 512, 4096, 256, 0
+	StaticText " "
+	StaticText "Missed a lamp?", 1
+	SafeCommand "Make what I'm aiming at a lamp", "closemenu; netevent lfx_al_add"
+	TextField "My lamp textures", "lfx_al_names"
 }

@@ -127,3 +127,16 @@ server string lfx_neon_block1 = "";
 server string lfx_neon_block2 = "";
 server string lfx_neon_block3 = "";
 server string lfx_neon_block4 = "";
+
+// auto lights
+server bool lfx_al = false;
+server bool lfx_al_planes = true;
+server bool lfx_al_walls = true;
+server bool lfx_al_liquids = true;
+server bool lfx_al_rooms = true;
+server float lfx_al_size = 180.0;
+server float lfx_al_bright = 0.6;
+server float lfx_al_spacing = 192.0;
+server float lfx_al_max = 48.0;
+server float lfx_al_range = 1600.0;
+server string lfx_al_names = "";
