@@ -113,6 +113,6 @@ class AssetExtractor : IAssetExtractor, KoinComponent {
     private companion object {
         private const val GAME_FILES_ASSETS_FOLDER = "game_files"
         private const val ENGINE_CONFIG_FILE = "uzdoom.ini"
-        private const val ASSETS_CURRENT_VERSION = 104
+        private const val ASSETS_CURRENT_VERSION = 105
     }
 }
