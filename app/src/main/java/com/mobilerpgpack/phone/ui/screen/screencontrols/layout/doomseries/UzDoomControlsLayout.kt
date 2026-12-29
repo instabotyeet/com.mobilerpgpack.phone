@@ -20,6 +20,15 @@ import com.mobilerpgpack.phone.ui.screen.screencontrols.sdl3.SDL3RadialWheel
 
 val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
     SDL3ImageButton(
+        "weapon_inspect",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.88f,
+        offsetYPercent = 0.30f,
+        sizePercent = 0.055f,
+        buttonResId = R.drawable.weapon_inspect,
+        sdlKeyEvent = KeyEvent.KEYCODE_INSERT
+    ),
+    SDL3ImageButton(
         "weapon_wheel",
         EngineTypes.UZDoom,
         offsetXPercent = 0.88f,
@@ -460,6 +469,16 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
     )) + selacoButtons(ControlsType.Default, aim = 0.81f to 0.7f, gadget = 0.94f to 0.37f, wheel = 0.94f to 0.55f)
 
 val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
+    SDL3ImageButton(
+        "weapon_inspect",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.88f,
+        offsetYPercent = 0.30f,
+        sizePercent = 0.055f,
+        buttonResId = R.drawable.weapon_inspect,
+        sdlKeyEvent = KeyEvent.KEYCODE_INSERT,
+        controlsType = ControlsType.OnScreenStick
+    ),
     SDL3ImageButton(
         "weapon_wheel",
         EngineTypes.UZDoom,
@@ -985,7 +1004,7 @@ private fun selacoButtons(controlsType: ControlsType, aim: Pair<Float, Float>, g
 // Doom's (and Heretic's, Hexen's, Strife's...) buttons that Selaco has no use for, or whose keys are others there
 private val doomOnlyButtons = setOf("pan", "zoom_in", "zoom_out", "say", "previous_item", "next_item", "drop_item",
     "query_item", "toggle_grid", "toggle_texture", "secondary_fire", "fly_up", "fly_down", "stop_flying", "autorun",
-    "weapon_zoom", "weapon_wheel")
+    "weapon_zoom", "weapon_wheel", "weapon_inspect")
 
 // One layout for UZDoom's games: Selaco is shown its buttons, the Doom games theirs; what they share keeps one place
 fun isUZDoomViewForGame(view: IScreenControlsView, selaco: Boolean): Boolean {
