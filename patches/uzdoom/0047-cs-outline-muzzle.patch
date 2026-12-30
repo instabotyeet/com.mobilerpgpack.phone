@@ -1,0 +1,282 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index 87001ab..312373a 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -621,7 +621,7 @@ bool FGLRenderState::ApplyShader()
+ 	activeShader->muRealH.Set(real[7]);
+ 	activeShader->muRealI.Set(real[8]);
+ 	activeShader->muRealJ.Set(real[9]);
+-	const float outlineB[4] = { mOutlineGlow, mMinLight, 0.f, 0.f };
++	const float outlineB[4] = { mOutlineGlow, mMinLight, mOutlineShift[0], mOutlineShift[1] };
+ 	activeShader->muOutlineA.Set(mOutline);
+ 	activeShader->muOutlineB.Set(outlineB);
+ 	activeShader->muGhostA.Set(mGhostPlayer);
+diff --git a/src/common/rendering/hwrenderer/data/hw_renderstate.h b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+index 4b3e1e6..b05916e 100644
+--- a/src/common/rendering/hwrenderer/data/hw_renderstate.h
++++ b/src/common/rendering/hwrenderer/data/hw_renderstate.h
+@@ -521,6 +521,16 @@ public:
+ 		mOutlineGlow = glow;
+ 	}
+ 
++	// screen offset of a model's silhouette, in clip units (0, 0 = draw normally)
++	float mOutlineShift[2] = {};
++	void SetOutlineShift(float x, float y)
++	{
++		if (mOutlineShift[0] == x && mOutlineShift[1] == y) return;
++		if (mPendingBatches) FlushBatches(BB_Immediate);
++		mOutlineShift[0] = x;
++		mOutlineShift[1] = y;
++	}
++
+ 	void SetGhostMode(int mode)
+ 	{
+ 		if (mode == mGhostMode) return;
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index 27b8e12..d5792a7 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -138,6 +138,7 @@ namespace
+ 
+ 	struct Bone { FString name; int parent; float value[6], scale[6]; };
+ 	struct Event { int frame; int event; FString options; };
++	struct Attachment { int bone; float org[3]; };
+ 	struct Seq { FString name; float fps; int frames, flags, blends, animindex, group; TArray<Event> events; };
+ 	struct Surface { int first, count; FGameTexture* skin; bool additive; const uint8_t* pixels; int w, h; bool holes; };
+ 
+@@ -195,6 +196,7 @@ namespace
+ 		TArray<FModelVertex> Verts;
+ 		TArray<unsigned int> Indices;	// shared corners are skinned once
+ 		TArray<uint8_t> VertBones;
++		TArray<Attachment> Attachments;	// the first is the muzzle
+ 		int NumVerts = 0;
+ 		bool GeometryDone = false;
+ 
+@@ -222,6 +224,14 @@ namespace
+ 			if (numbones <= 0 || numbones > 256 || numseq <= 0 || numseq > 1024 || r.I32(204) <= 0) return false;
+ 			if (!r.Has(boneindex, numbones * 112) || !r.Has(seqindex, numseq * 176)) return false;
+ 
++			const int numattach = r.I32(212), attachindex = r.I32(216);
++			if (numattach > 0 && numattach <= 64 && r.Has(attachindex, numattach * 88))
++				for (int i = 0; i < numattach; i++)
++				{
++					const int at = attachindex + i * 88, bone = r.I32(at + 36);
++					if (bone >= 0 && bone < numbones) Attachments.Push({ bone, { r.F32(at + 40), r.F32(at + 44), r.F32(at + 48) } });
++				}
++
+ 			for (int i = 0; i < numbones; i++)
+ 			{
+ 				int64_t at = boneindex + i * 112;
+@@ -1164,6 +1174,34 @@ namespace
+ 		return *b;
+ 	}
+ 
++	static DVector3 Muzzle;		// from the player's feet, in map units
++	static int MuzzleTime = -1000;
++
++	static void SetMuzzle(const FVector3& at, AActor* mo, double ticfrac)	// at: renderer axes (x, height, y)
++	{
++		const DVector3 feet = mo->InterpolatedPosition(ticfrac);
++		Muzzle = DVector3(at.X - feet.X, at.Z - feet.Y, at.Y - feet.Z);
++		MuzzleTime = gametic;
++	}
++
++	// third person: the far end of the held gun
++	static void KeepMuzzle(FCSModel* gun, const TArray<Mat>& pose, VSMatrix& world, AActor* mo, double ticfrac)
++	{
++		float best[3] = { -1e9f, 0, 0 };
++		for (unsigned i = 0; i < gun->Verts.Size(); i++)
++		{
++			const FModelVertex& v = gun->Verts[i];
++			const Mat& b = pose[gun->VertBones[i]];
++			float p[3];
++			for (int k = 0; k < 3; k++) p[k] = b.m[k][0] * v.x + b.m[k][1] * v.y + b.m[k][2] * v.z + b.m[k][3];
++			if (p[0] > best[0]) { best[0] = p[0]; best[1] = p[1]; best[2] = p[2]; }
++		}
++		if (best[0] < -1e8f) return;
++		float in[4] = { best[0], best[1], best[2], 1 }, out[4];
++		world.multMatrixPoint(in, out);
++		SetMuzzle(FVector3(float(out[0]), float(out[1]), float(out[2])), mo, ticfrac);
++	}
++
+ 	static void DrawBody(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac,
+ 		FCSModel* m, const FCSModel* gun, int legs, double legframe, int upper, double upperframe, bool armed)
+ 	{
+@@ -1183,13 +1221,33 @@ namespace
+ 		world.translate(x, z, y);
+ 		world.rotate(-(float)actor->InterpolatedAngles(ticfrac).Yaw.Degrees(), 0, 1, 0);
+ 		renderer->BeginDrawModel(actor->RenderStyle, 0, world, false);
+-		m->Draw(renderer, bones, actor);
+ 		FCSModel* held = armed ? HeldOf(gun) : nullptr;
+-		if (held && held->Build(renderer))
++		if (held && !held->Build(renderer)) held = nullptr;
++		TArray<Mat> heldPose;
++		if (held) held->Pose(base, 0, 0, -1, 0, gunBones, &heldPose, m, &pose);
++		if (held && actor->player == &players[consoleplayer]) KeepMuzzle(held, heldPose, world, actor, ticfrac);
++
++		// The line round a sprite works on the picture's edge, which a model has not: draw the
++		// silhouette eight times, shifted by the line's width, then the model on top of it.
++		FRenderState& state = renderer->State();
++		const float width = state.mOutline[3], red = state.mOutline[0], green = state.mOutline[1], blue = state.mOutline[2];
++		if (width > 0)
+ 		{
+-			held->Pose(base, 0, 0, -1, 0, gunBones, nullptr, m, &pose);
+-			held->Draw(renderer, gunBones, actor);
++			state.SetDepthMask(false);
++			for (int i = 0; i < 8; i++)
++			{
++				const float a = float(i * M_PI / 4);
++				state.SetOutlineShift(cosf(a) * width * 2 / max(1, screen->mSceneViewport.width), sinf(a) * width * 2 / max(1, screen->mSceneViewport.height));
++				m->Draw(renderer, bones, actor);
++				if (held) held->Draw(renderer, gunBones, actor);
++			}
++			state.SetOutlineShift(0, 0);
++			state.SetDepthMask(true);
++			state.SetOutline(0, 0, 0, 0, 0);
+ 		}
++		m->Draw(renderer, bones, actor);
++		if (held) held->Draw(renderer, gunBones, actor);
++		if (width > 0) state.SetOutline(red, green, blue, width, 0);
+ 		renderer->EndDrawModel(actor->RenderStyle, 0);
+ 	}
+ 
+@@ -1314,7 +1372,7 @@ namespace
+ 					int t = s.pixels[ty * s.w + tx];
+ 					if (s.holes && t == 255) continue;
+ 					depth[y * PicW + x] = d;
+-					auto lift = [](int c) { return min(255, c * 5 / 4 + 16); };
++					auto lift = [](int c) { return min(255, c * 3 / 2 + 40); };
+ 					out[y * PicW + x] = 0xff000000u | lift(pal[t * 3]) << 16 | lift(pal[t * 3 + 1]) << 8 | lift(pal[t * 3 + 2]);
+ 				}
+ 			}
+@@ -1356,6 +1414,14 @@ namespace
+ 			Raster(p, held, sinA, cosA, pixels, depth);
+ 		}
+ 
++		TArray<uint32_t> rim = pixels;
++		for (int y = 1; y < PicH - 1; y++) for (int x = 1; x < PicW - 1; x++)
++		{
++			const int at = y * PicW + x;
++			if (!pixels[at] && (pixels[at - 1] || pixels[at + 1] || pixels[at - PicW] || pixels[at + PicW])) rim[at] = 0xffc8c8c8;
++		}
++		pixels = std::move(rim);
++
+ 		FStringf name("CSPIC%u", Pictures.CountUsed());
+ 		auto game = MakeGameTexture(new FImageTexture(new FCSPicture(std::move(pixels))), name.GetChars(), ETextureType::Override);
+ 		int id = TexMan.AddGameTexture(game, false).GetIndex();
+@@ -1379,6 +1445,21 @@ static int CSPictureOf(AActor* actor, int frame, int rot)
+ 	return Picture(Lib.players_[Lot(actor, 1) % Lib.players_.Size()], GunOf(actor), frame, rot);
+ }
+ 
++// the muzzle of the gun on screen, in the map; false when none was drawn lately
++DEFINE_ACTION_FUNCTION(AActor, CSMuzzle)
++{
++	PARAM_SELF_PROLOGUE(AActor);
++	const bool have = self->player == &players[consoleplayer] && gametic - MuzzleTime < 10;
++	DVector3 at = have ? self->Pos() + Muzzle : self->Pos();
++	const FCSModel* gun = have && self->player->ReadyWeapon ? ModelFor(self->player->ReadyWeapon) : nullptr;
++	bool silent = false;
++	if (gun && csmodel_silencer) { FString n = BaseName(gun->mFileName); silent = n.IndexOf("m4a1") >= 0 || n.IndexOf("usp") >= 0; }
++	if (numret > 0) ret[0].SetVector(at);
++	if (numret > 1) ret[1].SetInt(have);
++	if (numret > 2) ret[2].SetInt(silent);
++	return min(numret, 3);
++}
++
+ DEFINE_ACTION_FUNCTION(AActor, CSPicture)
+ {
+ 	PARAM_SELF_PROLOGUE(AActor);
+@@ -1522,9 +1603,39 @@ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfr
+ 	base.m[2][0] = -scale;					base.m[2][3] = float(-csmodel_z) * scale;
+ 
+ 	TArray<VSMatrix> bones;
+-	W.model->Pose(base, W.seq, FrameOf(W.model, W.seq, W.atFirst ? 0 : t - W.start, W.idle && !W.hold), -1, 0, bones);
++	TArray<Mat> pose;
++	W.model->Pose(base, W.seq, FrameOf(W.model, W.seq, W.atFirst ? 0 : t - W.start, W.idle && !W.hold), -1, 0, bones, &pose);
+ 
+ 	VSMatrix view = renderer->GetViewToWorldMatrix();
++	{
++		// the muzzle: the model's first attachment, else the point reaching furthest ahead
++		float best[3] = {};
++		bool found = false;
++		auto put = [&](int bone, float x, float y, float z, float (&p)[3])
++		{
++			const Mat& b = pose[bone];
++			for (int k = 0; k < 3; k++) p[k] = b.m[k][0] * x + b.m[k][1] * y + b.m[k][2] * z + b.m[k][3];
++		};
++		if (W.model->Attachments.Size())
++		{
++			const Attachment& a = W.model->Attachments[0];
++			put(a.bone, a.org[0], a.org[1], a.org[2], best);
++			found = true;
++		}
++		else for (unsigned i = 0; i < W.model->Verts.Size(); i++)
++		{
++			const FModelVertex& v = W.model->Verts[i];
++			float p[3];
++			put(W.model->VertBones[i], v.x, v.y, v.z, p);
++			if (!found || p[2] < best[2]) { found = true; best[0] = p[0]; best[1] = p[1]; best[2] = p[2]; }	// ahead is -z
++		}
++		if (found)
++		{
++			float in[4] = { best[0], best[1], best[2], 1 }, out[4];
++			view.multMatrixPoint(in, out);
++			SetMuzzle(FVector3(float(out[0]), float(out[1]), float(out[2])), player->mo, ticfrac);
++		}
++	}
+ 	renderer->BeginDrawHUDModel(player->mo->RenderStyle, view, false, 0);
+ 	W.model->Draw(renderer, bones, player->mo);
+ 	renderer->EndDrawHUDModel(player->mo->RenderStyle, 0);
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index d077418..8b76831 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -368,9 +368,6 @@ OptionMenu "OptionsMenu" protected
+ 	Submenu "$OPTMNU_COMPATIBILITY",	"CompatibilityOptions"
+ 	Submenu "$OPTMNU_AUTOMAP",			"AutomapOptions"
+ 	Submenu "$OPTMNU_HUD",				"HUDOptions"
+-	Submenu "Realism Shader",				"GlossOptions"
+-	Submenu "Bloom & Motion Blur",		"BloomBlurOptions"
+-	Submenu "CS 1.6 Models",		"CSModelOptions"
+ 	Submenu "$OPTMNU_HAPTICS",			"HapticsOptions"
+ 	Submenu "$OPTMNU_MISCELLANEOUS",	"MiscOptions"
+ 	Submenu "$OPTMNU_NETWORK",			"NetworkOptions"
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 050dbfe..279573c 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -1337,7 +1337,8 @@ void main()
+ 		if (uPudA.x > 0.5) frag = applyPuddle(frag);
+ 		if (uOutlineB.y > 0.0) frag.rgb = max(frag.rgb, material.Base.rgb * uOutlineB.y);	// seen in the dark
+ 		if (uMistE.x > 0.5) frag = applyMist(frag);
+-		if (uOutlineA.w > 0.0) frag = applyOutline(frag);
++		if (uOutlineB.z != 0.0 || uOutlineB.w != 0.0) frag.rgb = uOutlineA.rgb;	// a model's silhouette
++		else if (uOutlineA.w > 0.0) frag = applyOutline(frag);
+ 	}
+ 	else // simple 2D (uses the fog color to add a color overlay)
+ 	{
+diff --git a/wadsrc/static/shaders/glsl/main.vp b/wadsrc/static/shaders/glsl/main.vp
+index eca5732..30a1b58 100644
+--- a/wadsrc/static/shaders/glsl/main.vp
++++ b/wadsrc/static/shaders/glsl/main.vp
+@@ -170,6 +170,7 @@ void main()
+ 	#endif
+ 
+ 	gl_Position = ProjectionMatrix * eyeCoordPos;
++	gl_Position.xy += uOutlineB.zw * gl_Position.w;
+ 
+ 	#ifdef VULKAN_COORDINATE_SYSTEM
+ 	gl_Position.z = (gl_Position.z + gl_Position.w) / 2.0;
+diff --git a/wadsrc/static/zscript/actors/actor.zs b/wadsrc/static/zscript/actors/actor.zs
+index 0412a8a..5793539 100644
+--- a/wadsrc/static/zscript/actors/actor.zs
++++ b/wadsrc/static/zscript/actors/actor.zs
+@@ -845,6 +845,8 @@ class Actor : Thinker native
+ 	native clearscope string GetTag(string defstr = "") const;
+ 	// a picture of the CS model this actor wears, invalid when it wears none
+ 	native clearscope TextureID CSPicture(int frame, int rot);
++	// the muzzle of the CS gun on screen: position, whether known, whether silenced
++	native clearscope Vector3, bool, bool CSMuzzle();
+ 	native clearscope string GetCharacterName() const;
+ 	native void SetTag(string defstr = "");
+ 	native clearscope double GetBobOffset(double frac = 0) const;
