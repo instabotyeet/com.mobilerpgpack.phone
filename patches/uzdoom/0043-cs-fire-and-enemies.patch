@@ -1,0 +1,354 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index 157c21c..96523ab 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -54,6 +54,9 @@ CVAR(String, csmodel_player, "", CVAR_ARCHIVE)		// path, empty = the Doom sprite
+ CVAR(Bool, csmodel_arsenal, true, CVAR_ARCHIVE)	// CS guns replace every Doom and mod weapon
+ CVAR(Float, csmodel_light, 0.55f, CVAR_ARCHIVE)	// the view model is never darker than this
+ CVAR(Float, csmodel_glow, 1.f, CVAR_ARCHIVE)		// strength of the additive skin layers and flashes
++CVAR(Bool, csmodel_enemies, true, CVAR_ARCHIVE)	// monsters wear the CS player models
++CVAR(Bool, csmodel_enemies_all, false, CVAR_ARCHIVE)	// every monster, not only the soldiers
++CVAR(Float, csmodel_enemy_range, 2048.f, CVAR_ARCHIVE)	// further away they stay sprites
+ 
+ namespace
+ {
+@@ -416,7 +419,8 @@ namespace
+ 
+ 		// base puts model space (x forward, y left, z up) where the renderer wants it. A second sequence
+ 		// drives every bone outside the spine: a player's legs walk while the upper body aims.
+-		void Pose(const Mat& base, int seq, double frame, int legs, double legframe, TArray<VSMatrix>& out) const
++		void Pose(const Mat& base, int seq, double frame, int legs, double legframe, TArray<VSMatrix>& out,
++			TArray<Mat>* keep = nullptr, const FCSModel* body = nullptr, const TArray<Mat>* bodyPose = nullptr) const
+ 		{
+ 			TArray<Mat> world;
+ 			TArray<bool> upper;
+@@ -437,6 +441,11 @@ namespace
+ 				if (legs >= 0 && b.parent < 0) pos[0] = pos[1] = 0;
+ 				Mat local = FromPose(q, pos);
+ 				world[i] = Concat(b.parent >= 0 ? world[b.parent] : base, local);
++				if (body)	// a held gun: its hand bones are the body's hand bones
++				{
++					for (unsigned j = 0; j < body->Bones.Size(); j++)
++						if (!body->Bones[j].name.CompareNoCase(b.name)) { world[i] = (*bodyPose)[j]; break; }
++				}
+ 				const Mat& w = world[i];
+ 				float gl[16] = {
+ 					w.m[0][0], w.m[1][0], w.m[2][0], 0,
+@@ -445,6 +454,7 @@ namespace
+ 					w.m[0][3], w.m[1][3], w.m[2][3], 1 };
+ 				out[i].loadMatrix(gl);
+ 			}
++			if (keep) *keep = world;
+ 		}
+ 
+ 		void Draw(FModelRenderer* renderer, const TArray<VSMatrix>& bones, AActor* lit)
+@@ -491,6 +501,7 @@ namespace
+ 		bool scanned = false;
+ 		TArray<FCSModel*> weapons, players_;
+ 		TMap<FString, TArray<int>> sounds;	// file name without folder, lower case -> lumps
++		TMap<const FCSModel*, FCSModel*> held;	// view model -> its p_ model, null when it has none
+ 	} Lib;
+ 
+ 	static FString BaseName(const FString& path)	// no folder, no extension, lower case
+@@ -860,6 +871,15 @@ namespace
+ 		return weapon && weapon->IsKindOf("LauncherCSGun");
+ 	}
+ 
++	// The arsenal's Fire begins with a check that lasts no time, so a tic never ends on it:
++	// the state to see is the one after it, the shot itself.
++	static bool StartsShot(AActor* weapon, FState* state)
++	{
++		FState* fire = weapon->FindState(NAME_Fire);
++		if (IsArsenal(weapon)) return fire && state == fire + 1;
++		return state == fire;
++	}
++
+ 	static void EventSounds()
+ 	{
+ 		const Seq& s = W.model->Seqs[W.seq];
+@@ -977,6 +997,194 @@ namespace
+ 	static FState* SeenState[MAXPLAYERS];
+ }
+ 
++//==========================================================================
++// Bodies: players and monsters
++//==========================================================================
++
++namespace
++{
++	static FCSModel* HeldOf(const FCSModel* gun)
++	{
++		if (!gun) return nullptr;
++		if (auto found = Lib.held.CheckKey(gun)) return *found;
++		FCSModel* model = nullptr;
++		FString base = BaseName(gun->mFileName);
++		if (!base.Left(2).Compare("v_")) base = base.Mid(2);
++		FString path = Folder(gun->mFileName);
++		path << "p_" << base << ".mdl";
++		int lump = fileSystem.CheckNumForFullName(path.GetChars());
++		if (lump >= 0)
++		{
++			model = new FCSModel;
++			if (!model->Parse(path, lump)) { delete model; model = nullptr; }
++		}
++		Lib.held.Insert(gun, model);
++		return model;
++	}
++
++	// The same monster gets the same pick every time, also after loading a save.
++	static unsigned Lot(AActor* actor, unsigned salt)
++	{
++		uint32_t h = salt * 0x9E3779B9u;
++		h ^= uint32_t(int(actor->SpawnPoint.X)) * 73856093u;
++		h ^= uint32_t(int(actor->SpawnPoint.Y)) * 19349663u;
++		h ^= uint32_t(actor->SpawnAngle) * 83492791u;
++		h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
++		return h;
++	}
++
++	// is the state on the chain that begins at first, before it ends or loops back
++	static bool Follows(FState* state, FState* first)
++	{
++		FState* at = first;
++		for (int i = 0; i < 64 && at; i++)
++		{
++			if (at == state) return true;
++			FState* next = at->GetNextState();
++			if (next != at + 1) return false;
++			at = next;
++		}
++		return false;
++	}
++
++	static bool In(AActor* actor, FName label)
++	{
++		FState* first = actor->FindState(label);
++		return first && actor->state && Follows(actor->state, first);
++	}
++
++	static bool IsSoldier(AActor* actor)
++	{
++		static const char* const Classes[] = { "ZombieMan", "ShotgunGuy", "ChaingunGuy", "WolfensteinSS" };
++		for (auto name : Classes) if (actor->IsKindOf(name)) return true;
++		// mods with their own classes mostly still say what they are
++		FString cls = actor->GetClass()->TypeName.GetChars();
++		cls.ToLower();
++		static const char* const Words[] = { "zombie", "soldier", "trooper", "shotgunguy", "chaingunguy", "sergeant", "commando", "gunner" };
++		for (auto word : Words) if (cls.IndexOf(word) >= 0) return true;
++		return false;
++	}
++
++	static bool WearsModel(AActor* actor)
++	{
++		if (!csmodel_enemies || actor->player || !(actor->flags3 & MF3_ISMONSTER)) return false;
++		if (!csmodel_enemies_all && !IsSoldier(actor)) return false;
++		const double range = clamp<double>(csmodel_enemy_range, 128., 32000.);
++		if ((actor->Pos() - r_viewpoint.Pos).LengthSquared() > range * range) return false;
++		if (actor->health <= 0 && In(actor, NAME_XDeath)) return false;	// burst apart: the sprite says it
++		Scan();
++		return Lib.players_.Size() > 0;
++	}
++
++	enum { BodyIdle, BodyMove, BodyShoot, BodyDead };
++	struct Body { double since = 0, moved = -100; int doing = -1; DVector3 at; };
++	static TMap<AActor*, Body> Bodies;
++	static const FLevelLocals* BodyLevel;
++	static int BodyTime;
++
++	// What a monster is doing, read off its own states. Cosmetic, so kept by the drawer.
++	static const Body& Watch(AActor* actor, double t)
++	{
++		if (BodyLevel != primaryLevel || primaryLevel->maptime < BodyTime) Bodies.Clear();
++		BodyLevel = primaryLevel;
++		BodyTime = primaryLevel->maptime;
++
++		Body* b = Bodies.CheckKey(actor);
++		if (!b)
++		{
++			Body fresh;
++			fresh.at = actor->Pos();
++			b = &Bodies.Insert(actor, fresh);
++		}
++		if ((actor->Pos() - b->at).XY().LengthSquared() > 0.25) b->moved = t;
++		b->at = actor->Pos();
++
++		int doing = BodyIdle;
++		if (actor->health <= 0) doing = BodyDead;
++		else if (In(actor, NAME_Missile) || In(actor, NAME_Melee)) doing = BodyShoot;
++		else if (t - b->moved < 8 || In(actor, NAME_See)) doing = BodyMove;	// monsters step every few tics
++		if (doing != b->doing)
++		{
++			// a corpse met for the first time has long since fallen
++			b->since = doing == BodyDead && b->doing < 0 ? t - 100000 : t;
++			b->doing = doing;
++		}
++		return *b;
++	}
++
++	static void DrawBody(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac,
++		FCSModel* m, const FCSModel* gun, int legs, double legframe, int upper, double upperframe, bool armed)
++	{
++		// model (x ahead, y left, z up) -> renderer (x, height, y); its origin is at the hips, 36 units up
++		const float s = clamp<float>(csmodel_player_scale, 0.3f, 2.f);
++		Mat base = {};
++		base.m[0][0] = s;
++		base.m[1][2] = s;	base.m[1][3] = 36.f * s;
++		base.m[2][1] = s;
++
++		TArray<VSMatrix> bones, gunBones;
++		TArray<Mat> pose;
++		m->Pose(base, upper, upperframe, legs, legframe, bones, &pose);
++
++		VSMatrix world;
++		world.loadIdentity();
++		world.translate(x, z, y);
++		world.rotate(-(float)actor->InterpolatedAngles(ticfrac).Yaw.Degrees(), 0, 1, 0);
++		renderer->BeginDrawModel(actor->RenderStyle, 0, world, false);
++		m->Draw(renderer, bones, actor);
++		FCSModel* held = armed ? HeldOf(gun) : nullptr;
++		if (held && held->Build(renderer))
++		{
++			held->Pose(base, 0, 0, -1, 0, gunBones, nullptr, m, &pose);
++			held->Draw(renderer, gunBones, actor);
++		}
++		renderer->EndDrawModel(actor->RenderStyle, 0);
++	}
++
++	static void DrawMonster(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac)
++	{
++		if (!Lib.players_.Size()) return;
++		FCSModel* m = Lib.players_[Lot(actor, 1) % Lib.players_.Size()];
++		if (!m->Build(renderer)) return;
++
++		// any of the loaded guns that can be seen in a hand
++		TArray<FCSModel*> guns;
++		for (auto g : Lib.weapons) if (HeldOf(g)) guns.Push(g);
++		const FCSModel* gun = guns.Size() ? guns[Lot(actor, 2) % guns.Size()] : nullptr;
++		const char* hold = HoldOf(gun ? ShortName(gun) : FString("knife"));
++
++		const double t = Now(WorldPaused(true) ? 0 : ticfrac);
++		const Body& b = Watch(actor, t);
++
++		int legs = -1, upper = -1;
++		double legframe = 0, upperframe = 0;
++		if (b.doing == BodyDead)
++		{
++			upper = m->Find(FStringf("death%u", Lot(actor, 3) % 3 + 1).GetChars());
++			if (upper < 0) upper = m->Containing("death");
++			if (upper >= 0) upperframe = FrameOf(m, upper, t - b.since, false);
++		}
++		else
++		{
++			if (b.doing == BodyMove)
++			{
++				legs = actor->Speed > 12 ? m->Find("run") : m->Find("walk");
++				if (legs < 0) legs = m->Find("run");
++			}
++			else legs = m->Find("idle1");
++			if (legs >= 0) legframe = FrameOf(m, legs, t - (Lot(actor, 4) % 64), true);	// not all in step
++
++			const bool shoot = b.doing == BodyShoot;
++			const char* prefix = shoot ? "ref_shoot_" : "ref_aim_";
++			upper = m->Find(FStringf("%s%s", prefix, hold).GetChars());
++			if (upper < 0) upper = m->Containing(prefix);
++			if (upper >= 0) upperframe = FrameOf(m, upper, shoot ? t - b.since : t, true);
++			else { upper = max(legs, 0); upperframe = legframe; legs = -1; }
++		}
++		DrawBody(renderer, x, y, z, actor, ticfrac, m, gun, legs, legframe, max(upper, 0), upperframe, b.doing != BodyDead);
++	}
++}
++
+ //==========================================================================
+ 
+ FSpriteModelFrame* CSModels_Marker()
+@@ -994,7 +1202,9 @@ bool CSModels_WeaponActive(player_t* player)
+ 
+ bool CSModels_PlayerActive(AActor* actor)
+ {
+-	return csmodel_enable && actor && actor->player && actor->player->mo == actor && PlayerModel() != nullptr;
++	if (!csmodel_enable || !actor) return false;
++	if (actor->player) return actor->player->mo == actor && PlayerModel() != nullptr;
++	return WearsModel(actor);
+ }
+ 
+ bool CSModels_MuteWeaponSound(AActor* actor)
+@@ -1024,7 +1234,7 @@ void CSModels_Tick()
+ 		if (!playeringame[p] || !players[p].mo) continue;
+ 		DPSprite* psp = players[p].FindPSprite(PSP_WEAPON);
+ 		FState* state = psp ? psp->GetState() : nullptr;
+-		if (state != SeenState[p] && state && players[p].ReadyWeapon && state == players[p].ReadyWeapon->FindState(NAME_Fire)) LastShot[p] = Now();
++		if (state != SeenState[p] && state && players[p].ReadyWeapon && StartsShot(players[p].ReadyWeapon, state)) LastShot[p] = Now();
+ 		SeenState[p] = state;
+ 		if (players[p].mo->health > 0) DeathAt[p] = Now();
+ 	}
+@@ -1055,7 +1265,7 @@ void CSModels_Tick()
+ 	bool fired = ammo >= 0 && ammo < W.lastAmmo;
+ 	// melee and endless ammo have no count to watch: go by the weapon's own states
+ 	if (!fired && entered && (ammo < 0 || (ammo == W.lastAmmo && (dmflags & DF_INFINITE_AMMO))))
+-		fired = state == weapon->FindState(NAME_Fire) || state == weapon->FindState(NAME_AltFire);
++		fired = StartsShot(weapon, state) || state == weapon->FindState(NAME_AltFire);
+ 
+ 	if (fired)
+ 	{
+@@ -1119,8 +1329,9 @@ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfr
+ 
+ void CSModels_DrawPlayer(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac)
+ {
++	if (!actor->player) { DrawMonster(renderer, x, y, z, actor, ticfrac); return; }
+ 	FCSModel* m = PlayerModel();
+-	if (!m || !actor->player || !m->Build(renderer)) return;
++	if (!m || !m->Build(renderer)) return;
+ 	const int p = int(actor->player - players);
+ 	const double t = Now(WorldPaused(true) ? 0 : ticfrac);
+ 	const double speed = actor->Vel.XY().Length();
+@@ -1150,27 +1361,17 @@ void CSModels_DrawPlayer(FHWModelRenderer* renderer, float x, float y, float z,
+ 	}
+ 	if (upper < 0) upper = 0;
+ 
+-	// model (x ahead, y left, z up) -> renderer (x, height, y); its origin is at the hips, 36 units up
+-	const float s = clamp<float>(csmodel_player_scale, 0.3f, 2.f);
+-	Mat base = {};
+-	base.m[0][0] = s;
+-	base.m[1][2] = s;	base.m[1][3] = 36.f * s;
+-	base.m[2][1] = s;
+-
+-	TArray<VSMatrix> bones;
+-	m->Pose(base, upper, upperframe, legs, legframe, bones);
+-
+-	VSMatrix world;
+-	world.loadIdentity();
+-	world.translate(x, z, y);
+-	world.rotate(-(float)actor->InterpolatedAngles(ticfrac).Yaw.Degrees(), 0, 1, 0);
+-	renderer->BeginDrawModel(actor->RenderStyle, 0, world, false);
+-	m->Draw(renderer, bones, actor);
+-	renderer->EndDrawModel(actor->RenderStyle, 0);
++	DrawBody(renderer, x, y, z, actor, ticfrac, m, ModelFor(actor->player->ReadyWeapon), legs, legframe, upper, upperframe, actor->health > 0);
+ }
+ 
+ void CSModels_Shutdown()
+ {
++	TMap<const FCSModel*, FCSModel*>::Iterator it(Lib.held);
++	TMap<const FCSModel*, FCSModel*>::Pair* pair;
++	while (it.NextPair(pair)) delete pair->Value;
++	Lib.held.Clear();
++	Bodies.Clear();
++	BodyLevel = nullptr;
+ 	for (auto m : Lib.weapons) delete m;
+ 	for (auto m : Lib.players_) delete m;
+ 	Lib.weapons.Clear();
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index 40e13c5..0e0aff8 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -3466,6 +3466,11 @@ OptionMenu "CSModelOptions" protected
+ 	Slider "Skin glow and flashes",         "csmodel_glow", 0, 1, 0.1, 1
+ 	Option "Auto pick by weapon name",      "csmodel_auto", "OnOff"
+ 	StaticText " "
++	StaticText "Enemies (needs a player model)", 1
++	Option "Enemies use CS models",         "csmodel_enemies", "OnOff"
++	Option "Every monster, not just soldiers", "csmodel_enemies_all", "OnOff"
++	Slider "Enemy model distance",          "csmodel_enemy_range", 256, 8192, 256, 0
++	StaticText " "
+ 	StaticText "For the weapon in your hands", 1
+ 	Command "Next weapon model",            "csmodel_next"
+ 	Command "Previous weapon model",        "csmodel_prev"
