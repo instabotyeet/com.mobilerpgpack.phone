@@ -1,0 +1,244 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index bd6d1a7..3513a6d 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -37,6 +37,7 @@
+ #include "voxels.h"
+ #include "palettecontainer.h"
+ #include "hw_bonebuffer.h"
++#include "hw_material.h"
+ #include "rendering/hwrenderer/hw_models.h"
+ 
+ 
+@@ -206,6 +207,18 @@ namespace
+ 	public:
+ 		TArray<uint8_t> File;
+ 		TArray<TArray<uint8_t>> Groups;		// sequence files, [0] unused
++		int Lump = -1;
++
++		// A mod can hold hundreds of models: their bytes stay on disk until one is used.
++		void Need()
++		{
++			if (File.Size() || !ReadWhole(Lump, File)) return;
++			for (unsigned g = 1; g < Groups.Size(); g++)
++			{
++				FStringf suffix("%02u", g);
++				ReadWhole(fileSystem.CheckNumForFullName(Sibling(mFileName, suffix.GetChars()).GetChars()), Groups[g]);
++			}
++		}
+ 		TArray<Bone> Bones;
+ 		TArray<Seq> Seqs;
+ 		TArray<Surface> Surfaces;
+@@ -231,6 +244,7 @@ namespace
+ 		bool Parse(const FString& path, int lump)
+ 		{
+ 			mFileName = path;
++			Lump = lump;
+ 			if (!ReadWhole(lump, File)) return false;
+ 			Reader r{ File.Data(), File.Size() };
+ 			if (File.Size() < 244 || memcmp(File.Data(), "IDST", 4) || r.I32(4) != 10) return false;
+@@ -280,11 +294,7 @@ namespace
+ 				Seqs.Push(s);
+ 			}
+ 			Groups.Resize(clamp(numgroups, 1, 32));
+-			for (unsigned g = 1; g < Groups.Size(); g++)
+-			{
+-				FStringf suffix("%02u", g);
+-				ReadWhole(fileSystem.CheckNumForFullName(Sibling(path, suffix.GetChars()).GetChars()), Groups[g]);
+-			}
++			File.Reset();
+ 			return true;
+ 		}
+ 
+@@ -318,6 +328,7 @@ namespace
+ 
+ 		void LoadGeometry()
+ 		{
++			Need();
+ 			Reader r{ File.Data(), File.Size() };
+ 			TArray<uint8_t> texfile;
+ 			Reader tr = r;
+@@ -457,6 +468,7 @@ namespace
+ 		void Pose(const Mat& base, int seq, double frame, int legs, double legframe, TArray<VSMatrix>& out,
+ 			TArray<Mat>* keep = nullptr, const FCSModel* body = nullptr, const TArray<Mat>* bodyPose = nullptr) const
+ 		{
++			const_cast<FCSModel*>(this)->Need();
+ 			TArray<Mat> world;
+ 			TArray<bool> upper;
+ 			world.Resize(Bones.Size());
+@@ -741,13 +753,9 @@ namespace
+ 		return (*p)[p->Size() - 1];
+ 	}
+ 
+-	static int ShotSound(const FCSModel* m)
++	static int OwnShot(const FCSModel* m)
+ 	{
+-		static const FCSModel* last = nullptr;
+-		static int lump = -1;
+-		if (m == last) return lump;
+-		last = m;
+-		lump = -1;
++		int lump = -1;
+ 		FString n = ShortName(m);
+ 		static const char* const Tails[] = { "-1", "_fire", "_shoot", "-fire", "_shot", "1", "" };
+ 		for (auto tail : Tails)
+@@ -769,6 +777,27 @@ namespace
+ 		return lump;
+ 	}
+ 
++	static TMap<const FCSModel*, int> ShotKnown;
++
++	static int ShotSound(const FCSModel* m)
++	{
++		if (!m) return -1;
++		if (auto had = ShotKnown.CheckKey(m)) return *had;
++		int lump = OwnShot(m);
++		const int kind = KindOf(m);
++		if (lump < 0 && kind >= 1 && kind <= 6)	// never a Doom sound for a gun
++		{
++			for (auto other : Lib.weapons) if (lump < 0 && KindOf(other) == kind) lump = OwnShot(other);
++			for (auto other : Lib.weapons)
++			{
++				const int k = KindOf(other);
++				if (lump < 0 && k >= 1 && k <= 6) lump = OwnShot(other);
++			}
++		}
++		ShotKnown.Insert(m, lump);
++		return lump;
++	}
++
+ 	//======================================================================
+ 	// The weapon's animation
+ 	//======================================================================
+@@ -1174,12 +1203,12 @@ namespace
+ 		return false;
+ 	}
+ 
+-	static bool WearsModel(AActor* actor)
++	static bool WearsModel(AActor* actor, bool anyRange = false)
+ 	{
+ 		if (!csmodel_enemies || actor->player || !(actor->flags3 & MF3_ISMONSTER)) return false;
+ 		if (!csmodel_enemies_all && !IsSoldier(actor)) return false;
+ 		const double range = clamp<double>(csmodel_enemy_range, 128., 32000.);
+-		if ((actor->Pos() - r_viewpoint.Pos).LengthSquared() > range * range) return false;
++		if (!anyRange && (actor->Pos() - r_viewpoint.Pos).LengthSquared() > range * range) return false;
+ 		if (actor->health <= 0 && In(actor, NAME_XDeath)) return false;	// burst apart: the sprite says it
+ 		Scan();
+ 		return Lib.players_.Size() > 0;
+@@ -1401,6 +1430,15 @@ namespace
+ 	};
+ 
+ 	static TMap<FString, int> Pictures;
++	static FString PreloadMap;
++	static TMap<FString, int> LastOf;	// the newest picture of each body and gun
++	static int PicTic = -1, PicCount = 0;
++
++	static bool MayPaint()
++	{
++		if (PicTic != gametic) { PicTic = gametic; PicCount = 0; }
++		return PicCount++ < 2;
++	}
+ 
+ 	static int Keep(const FString& key, TArray<uint32_t>& pixels)
+ 	{
+@@ -1462,8 +1500,10 @@ namespace
+ 	{
+ 		frame &= 3;
+ 		rot &= 7;
+-		FStringf key("%s|%s|%d|%d", body->mFileName.GetChars(), gun ? gun->mFileName.GetChars() : "", frame, rot);
++		FStringf whose("%s|%s", body->mFileName.GetChars(), gun ? gun->mFileName.GetChars() : "");
++		FStringf key("%s|%d|%d", whose.GetChars(), frame, rot);
+ 		if (auto found = Pictures.CheckKey(key)) return *found;
++		if (auto last = LastOf.CheckKey(whose)) if (!MayPaint()) return *last;
+ 
+ 		int legs = body->Find("walk");
+ 		if (legs < 0) legs = body->Find("run");
+@@ -1501,7 +1541,7 @@ namespace
+ 		}
+ 		pixels = std::move(rim);
+ 
+-		return Keep(key, pixels);
++		return LastOf[whose] = Keep(key, pixels);
+ 	}
+ 
+ 	// A monster drawn with voxels has no sprite worth showing: paint the voxel itself,
+@@ -1529,8 +1569,10 @@ namespace
+ 		FVoxelDef* def = walk[(frame & 3) % walk.Size()];
+ 		rot &= 7;
+ 		double scale = def->Scale * fabs(actor->Scale.Y);
+-		FStringf key("vox|%p|%d|%d", def, int(scale * 100), rot);
++		FStringf whose("vox|%p|%d", def, int(scale * 100));
++		FStringf key("%s|%d", whose.GetChars(), rot);
+ 		if (auto found = Pictures.CheckKey(key)) return *found;
++		if (auto last = LastOf.CheckKey(whose)) if (!MayPaint()) return *last;
+ 
+ 		FVoxel* vox = def->Voxel;
+ 		const FVoxelMipLevel& mip = vox->Mips[0];
+@@ -1584,7 +1626,7 @@ namespace
+ 			const int at = y * PicW + x;
+ 			if (!pixels[at] && (pixels[at - 1] || pixels[at + 1] || pixels[at - PicW] || pixels[at + PicW])) rim[at] = 0xffc8c8c8;
+ 		}
+-		return Keep(key, rim);
++		return LastOf[whose] = Keep(key, rim);
+ 	}
+ }
+ 
+@@ -1661,17 +1703,15 @@ bool CSModels_PlayerActive(AActor* actor)
+ static bool EnemyShot(AActor* actor)
+ {
+ 	if (!csmodel_enable || !csmodel_enemies || !(actor->flags3 & MF3_ISMONSTER) || actor->health <= 0) return false;
+-	if (!In(actor, NAME_Missile) || !WearsModel(actor)) return false;
++	if (!In(actor, NAME_Missile) || !WearsModel(actor, true)) return false;
+ 	const FCSModel* gun = GunOf(actor);
+ 	if (!gun) return false;
+ 
+ 	bool mute = false;
+ 	if (csmodel_enemy_sounds)
+ 	{
+-		static TMap<const FCSModel*, int> shots;
+-		int* lump = shots.CheckKey(gun);
+-		if (!lump) lump = &shots.Insert(gun, ShotSound(gun));
+-		if (*lump >= 0) { PlayLump(actor, *lump, CHAN_WEAPON); mute = true; }
++		const int lump = ShotSound(gun);
++		if (lump >= 0) { PlayLump(actor, lump, CHAN_WEAPON); mute = true; }
+ 	}
+ 	if (csmodel_enemy_reload)
+ 	{
+@@ -1712,10 +1752,26 @@ bool CSModels_Inspect()
+ 	return true;
+ }
+ 
++// Read the monsters' models while the level starts, not at the first one in sight. Only a
++// few: a big pack of player models stays on disk until one of them walks in.
++static void Preload()
++{
++	if (!csmodel_enemies || !PreloadMap.Compare(primaryLevel->MapName)) return;
++	PreloadMap = primaryLevel->MapName;
++	Scan();
++	for (unsigned i = 0; i < Lib.players_.Size() && i < 4; i++)
++	{
++		FCSModel* m = Lib.players_[i];
++		if (!m->GeometryDone) { m->GeometryDone = true; m->LoadGeometry(); }
++		for (auto& surface : m->Surfaces)
++			if (auto material = FMaterial::ValidateTexture(surface.skin, 0)) screen->PrecacheMaterial(material, 0);
++	}
++}
++
+ void CSModels_Tick()
+ {
+ 	if (!csmodel_enable) return;
+-	if (gamestate == GS_LEVEL) Arsenal();
++	if (gamestate == GS_LEVEL) { Arsenal(); Preload(); }
+ 
+ 	// who fired, for the other players' models
+ 	for (int p = 0; p < MAXPLAYERS; p++)
+@@ -1953,6 +2009,9 @@ void CSModels_Shutdown()
+ 	Lib.held.Clear();
+ 	Lib.parts.Clear();
+ 	Pictures.Clear();
++	ShotKnown.Clear();
++	PreloadMap = "";
++	LastOf.Clear();
+ 	delete Lib.nade;
+ 	Lib.nade = nullptr;
+ 	Lib.nadeDone = false;
