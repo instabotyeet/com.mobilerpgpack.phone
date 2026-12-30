@@ -1,0 +1,322 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index d5792a7..ee9868d 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -59,6 +59,18 @@ CVAR(Bool, csmodel_player_auto, true, CVAR_ARCHIVE)	// third person and top down
+ CVAR(Bool, csmodel_enemies, true, CVAR_ARCHIVE)	// monsters wear the CS player models
+ CVAR(Bool, csmodel_enemies_all, false, CVAR_ARCHIVE)	// every monster, not only the soldiers
+ CVAR(Float, csmodel_enemy_range, 2048.f, CVAR_ARCHIVE)	// further away they stay sprites
++CVAR(Bool, csmodel_enemy_sounds, true, CVAR_ARCHIVE)	// they sound like the gun they hold
++CVAR(Bool, csmodel_enemy_reload, true, CVAR_ARCHIVE)	// and stop to reload it
++CVAR(Bool, csmodel_enemy_moves, true, CVAR_ARCHIVE)	// crouch and jump
++CVAR(Bool, csmodel_neon, true, CVAR_ARCHIVE)		// neon line round the gun in hand
++CVAR(Int, csmodel_neon_mode, 1, CVAR_ARCHIVE)		// 0 one colour, 1 two colours flowing, 2 rainbow
++CVAR(Color, csmodel_neon_color, 0x00e5ff, CVAR_ARCHIVE)
++CVAR(Color, csmodel_neon_color2, 0xc040ff, CVAR_ARCHIVE)
++CVAR(Float, csmodel_neon_width, 3.f, CVAR_ARCHIVE)
++CVAR(Float, csmodel_neon_glow, 0.45f, CVAR_ARCHIVE)
++CVAR(Float, csmodel_neon_speed, 1.f, CVAR_ARCHIVE)
++CVAR(Float, csmodel_neon_pulse, 0.25f, CVAR_ARCHIVE)
++CVAR(Bool, csmodel_neon_hands, false, CVAR_ARCHIVE)
+ 
+ namespace
+ {
+@@ -140,7 +152,7 @@ namespace
+ 	struct Event { int frame; int event; FString options; };
+ 	struct Attachment { int bone; float org[3]; };
+ 	struct Seq { FString name; float fps; int frames, flags, blends, animindex, group; TArray<Event> events; };
+-	struct Surface { int first, count; FGameTexture* skin; bool additive; const uint8_t* pixels; int w, h; bool holes; };
++	struct Surface { int first, count; FGameTexture* skin; bool additive; const uint8_t* pixels; int w, h; bool holes; bool hand; };
+ 
+ 	struct Mat { float m[3][4]; };
+ 
+@@ -312,7 +324,7 @@ namespace
+ 			int numtex = clamp(tr.I32(180), 0, 512), texindex = tr.I32(184);
+ 			int numskinref = tr.I32(192), skinindex = tr.I32(200);
+ 
+-			struct Tex { FGameTexture* tex = nullptr; int w = 1, h = 1, flags = 0; const uint8_t* pixels = nullptr; };
++			struct Tex { FGameTexture* tex = nullptr; int w = 1, h = 1, flags = 0; const uint8_t* pixels = nullptr; bool hand = false; };
+ 			TArray<Tex> textures;
+ 			textures.Resize(numtex);
+ 			for (int i = 0; i < numtex; i++)
+@@ -324,7 +336,10 @@ namespace
+ 				auto image = new FMdlImage(tr.data + data, w, h, !!(flags & 0x40));
+ 				auto game = MakeGameTexture(new FImageTexture(image), name.GetChars(), ETextureType::Override);
+ 				TexMan.AddGameTexture(game, false);
+-				textures[i] = { game, w, h, flags, image->Pixels() };
++				FString label = tr.Name(at, 64);
++				label.ToLower();
++				const bool hand = label.IndexOf("hand") >= 0 || label.IndexOf("glove") >= 0 || label.IndexOf("arm") == 0 || label.IndexOf("finger") >= 0 || label.IndexOf("thumb") >= 0 || label.IndexOf("sleeve") >= 0;
++				textures[i] = { game, w, h, flags, image->Pixels(), hand };
+ 			}
+ 
+ 			int numbodies = clamp(r.I32(204), 0, 32), bodyindex = r.I32(208);
+@@ -385,7 +400,7 @@ namespace
+ 							else { Indices.Push(run[i - 2]); Indices.Push(run[i - 1]); Indices.Push(run[i]); }
+ 						}
+ 					}
+-					if ((int)Indices.Size() > first) Surfaces.Push({ first, (int)Indices.Size() - first, tx.tex, !!(tx.flags & 0x20), tx.pixels, tx.w, tx.h, !!(tx.flags & 0x40) });
++					if ((int)Indices.Size() > first) Surfaces.Push({ first, (int)Indices.Size() - first, tx.tex, !!(tx.flags & 0x20), tx.pixels, tx.w, tx.h, !!(tx.flags & 0x40), tx.hand });
+ 				}
+ 			}
+ 			NumVerts = Verts.Size();
+@@ -473,7 +488,7 @@ namespace
+ 			if (keep) *keep = world;
+ 		}
+ 
+-		void Draw(FModelRenderer* renderer, const TArray<VSMatrix>& bones, AActor* lit)
++		void Draw(FModelRenderer* renderer, const TArray<VSMatrix>& bones, AActor* lit, bool noHands = false, bool baseOnly = false)
+ 		{
+ 			int index = screen->mBones->UploadBones(bones);
+ 			if (index < 0) return;
+@@ -482,11 +497,12 @@ namespace
+ 			for (auto& s : Surfaces)
+ 			{
+ 				if (s.additive) { layered = true; continue; }
++				if (noHands && s.hand) continue;
+ 				renderer->SetMaterial(s.skin, false, NO_TRANSLATION, lit);
+ 				renderer->DrawElements(s.count, s.first * sizeof(unsigned int));
+ 			}
+ 			const float glow = clamp<float>(csmodel_glow, 0.f, 1.f);
+-			if (!layered || glow <= 0.f) return;
++			if (!layered || glow <= 0.f || baseOnly) return;
+ 			// glow skins and flashes: black adds nothing, so no black boxes
+ 			FRenderState& state = static_cast<FHWModelRenderer*>(renderer)->State();
+ 			state.SetRenderStyle(STYLE_Add);
+@@ -1095,6 +1111,33 @@ namespace
+ 		return h;
+ 	}
+ 
++	// Monsters take the player models in turn, so each model gets an equal share.
++	static TMap<AActor*, unsigned> Picks;
++	struct Gunner { int shots = 0, reloadAt = -100000, reloadFor = 0; };
++	static TMap<AActor*, Gunner> Gunners;
++	static FString PickMap;
++	static int PickTime;
++
++	static void PickLevel()
++	{
++		if (PickMap.Compare(primaryLevel->MapName) || primaryLevel->maptime < PickTime)
++		{
++			Picks.Clear();
++			Gunners.Clear();
++			PickMap = primaryLevel->MapName;
++		}
++		PickTime = primaryLevel->maptime;
++	}
++
++	static unsigned Turn(AActor* actor)
++	{
++		PickLevel();
++		if (auto had = Picks.CheckKey(actor)) return *had;
++		const unsigned n = Picks.CountUsed();
++		Picks.Insert(actor, n);
++		return n;
++	}
++
+ 	// is the state on the chain that begins at first, before it ends or loops back
+ 	static bool Follows(FState* state, FState* first)
+ 	{
+@@ -1203,13 +1246,13 @@ namespace
+ 	}
+ 
+ 	static void DrawBody(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac,
+-		FCSModel* m, const FCSModel* gun, int legs, double legframe, int upper, double upperframe, bool armed)
++		FCSModel* m, const FCSModel* gun, int legs, double legframe, int upper, double upperframe, bool armed, float hips = 36.f)
+ 	{
+ 		// model (x ahead, y left, z up) -> renderer (x, height, y); its origin is at the hips, 36 units up
+ 		const float s = clamp<float>(csmodel_player_scale, 0.3f, 2.f);
+ 		Mat base = {};
+ 		base.m[0][0] = s;
+-		base.m[1][2] = s;	base.m[1][3] = 36.f * s;
++		base.m[1][2] = s;	base.m[1][3] = hips * s;
+ 		base.m[2][1] = s;
+ 
+ 		TArray<VSMatrix> bones, gunBones;
+@@ -1262,7 +1305,7 @@ namespace
+ 	static void DrawMonster(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac)
+ 	{
+ 		if (!Lib.players_.Size()) return;
+-		FCSModel* m = Lib.players_[Lot(actor, 1) % Lib.players_.Size()];
++		FCSModel* m = Lib.players_[Turn(actor) % Lib.players_.Size()];
+ 		if (!m->Build(renderer)) return;
+ 
+ 		// monsters carry the loaded guns; knives and grenades only when there is nothing else
+@@ -1274,6 +1317,7 @@ namespace
+ 
+ 		int legs = -1, upper = -1;
+ 		double legframe = 0, upperframe = 0;
++		float hips = 36.f;
+ 		if (b.doing == BodyDead)
+ 		{
+ 			upper = m->Find(FStringf("death%u", Lot(actor, 3) % 3 + 1).GetChars());
+@@ -1282,22 +1326,44 @@ namespace
+ 		}
+ 		else
+ 		{
+-			if (b.doing == BodyMove)
++			bool reloading = false;
++			double reloadt = 0;
++			PickLevel();
++			const Gunner* g = Gunners.CheckKey(actor);
++			if (g && primaryLevel->maptime - g->reloadAt < g->reloadFor)
++			{
++				reloadt = primaryLevel->maptime - g->reloadAt;
++				reloading = reloadt >= 8;	// the shot shows first
++			}
++
++			// Some crouch to aim, and a badly hurt one keeps low. A jump when off the floor.
++			const bool jumping = csmodel_enemy_moves && !(actor->flags & MF_NOGRAVITY) && actor->Z() > actor->floorz + 8 && m->Find("jump") >= 0;
++			const bool hurt = actor->health * 2 < actor->SpawnHealth();
++			const bool crouch = csmodel_enemy_moves && !jumping && m->Find("crouch_idle") >= 0
++				&& (hurt || (b.doing == BodyShoot && Lot(actor, 5) % 100 < 40));
++
++			if (jumping) legs = m->Find("jump");
++			else if (crouch) legs = b.doing == BodyMove ? m->Find("crouchrun") : m->Find("crouch_idle");
++			else if (b.doing == BodyMove)
+ 			{
+ 				legs = actor->Speed > 12 ? m->Find("run") : m->Find("walk");
+ 				if (legs < 0) legs = m->Find("run");
+ 			}
+ 			else legs = m->Find("idle1");
++			if (crouch && legs < 0) legs = m->Find("crouch_idle");
++			if (crouch) hips = 18.f;
+ 			if (legs >= 0) legframe = FrameOf(m, legs, t - (Lot(actor, 4) % 64), true);	// not all in step
+ 
+-			const bool shoot = b.doing == BodyShoot;
+-			const char* prefix = shoot ? "ref_shoot_" : "ref_aim_";
+-			upper = m->Find(FStringf("%s%s", prefix, hold).GetChars());
+-			if (upper < 0) upper = m->Containing(prefix);
+-			if (upper >= 0) upperframe = FrameOf(m, upper, shoot ? t - b.since : t, true);
++			const bool shoot = b.doing == BodyShoot && !reloading;
++			const char* kind = reloading ? "reload" : shoot ? "shoot" : "aim";
++			if (crouch) upper = m->Find(FStringf("crouch_%s_%s", kind, hold).GetChars());
++			if (upper < 0) upper = m->Find(FStringf("ref_%s_%s", kind, hold).GetChars());
++			if (upper < 0 && reloading) upper = m->Containing("reload");
++			if (upper < 0) upper = m->Containing("ref_aim_");
++			if (upper >= 0) upperframe = reloading ? FrameOf(m, upper, reloadt - 8, false) : FrameOf(m, upper, shoot ? t - b.since : t, true);
+ 			else { upper = max(legs, 0); upperframe = legframe; legs = -1; }
+ 		}
+-		DrawBody(renderer, x, y, z, actor, ticfrac, m, gun, legs, legframe, max(upper, 0), upperframe, b.doing != BodyDead);
++		DrawBody(renderer, x, y, z, actor, ticfrac, m, gun, legs, legframe, max(upper, 0), upperframe, b.doing != BodyDead, hips);
+ 	}
+ }
+ 
+@@ -1442,7 +1508,7 @@ static int CSPictureOf(AActor* actor, int frame, int rot)
+ 	if (!csmodel_enemies || !(actor->flags3 & MF3_ISMONSTER) || (!csmodel_enemies_all && !IsSoldier(actor))) return 0;
+ 	Scan();
+ 	if (!Lib.players_.Size()) return 0;
+-	return Picture(Lib.players_[Lot(actor, 1) % Lib.players_.Size()], GunOf(actor), frame, rot);
++	return Picture(Lib.players_[Turn(actor) % Lib.players_.Size()], GunOf(actor), frame, rot);
+ }
+ 
+ // the muzzle of the gun on screen, in the map; false when none was drawn lately
+@@ -1491,8 +1557,47 @@ bool CSModels_PlayerActive(AActor* actor)
+ 	return WearsModel(actor);
+ }
+ 
++// A monster wearing a model fires with its gun's sound, and reloads after a magazine.
++static bool EnemyShot(AActor* actor)
++{
++	if (!csmodel_enable || !csmodel_enemies || !(actor->flags3 & MF3_ISMONSTER) || actor->health <= 0) return false;
++	if (!In(actor, NAME_Missile) || !WearsModel(actor)) return false;
++	const FCSModel* gun = GunOf(actor);
++	if (!gun) return false;
++
++	bool mute = false;
++	if (csmodel_enemy_sounds)
++	{
++		static TMap<const FCSModel*, int> shots;
++		int* lump = shots.CheckKey(gun);
++		if (!lump) lump = &shots.Insert(gun, ShotSound(gun));
++		if (*lump >= 0) { PlayLump(actor, *lump, CHAN_WEAPON); mute = true; }
++	}
++	if (csmodel_enemy_reload)
++	{
++		static const int Clip[] = { 0, 7, 30, 30, 5, 60, 8, 0 };
++		const int size = Clip[clamp(KindOf(gun), 0, 7)];
++		PickLevel();
++		Gunner* g = Gunners.CheckKey(actor);
++		if (!g) g = &Gunners.Insert(actor, Gunner());
++		if (size && ++g->shots >= size)
++		{
++			g->shots = 0;
++			g->reloadAt = primaryLevel->maptime;
++			g->reloadFor = 70;
++			actor->tics += 45;	// held up while it reloads
++			FString name = ShortName(gun);
++			int lump = -1;
++			for (auto tail : { "_clipout", "_reload", "_clipin" }) if ((lump = SoundByName(name + tail, gun)) >= 0) break;
++			PlayLump(actor, lump, CHAN_ITEM);
++		}
++	}
++	return mute;
++}
++
+ bool CSModels_MuteWeaponSound(AActor* actor)
+ {
++	if (actor && !actor->player) return EnemyShot(actor);
+ 	if (!csmodel_enable || !csmodel_sounds || !actor || !actor->player || actor->player != &players[consoleplayer]) return false;
+ 	FCSModel* m = ModelFor(actor->player->ReadyWeapon);
+ 	return m && ShotSound(m) >= 0;
+@@ -1579,6 +1684,52 @@ void CSModels_Tick()
+ 	W.lastReload = reload;
+ }
+ 
++// The gun's silhouette, shifted sixteen ways, under the gun itself. Each way has its own
++// colour, and the colours turn with time, so the light runs round the model.
++static void Neon(FHWModelRenderer* renderer, FCSModel* model, const TArray<VSMatrix>& bones, AActor* mo, double t)
++{
++	const float width = clamp<float>(csmodel_neon_width, 0.5f, 12.f);
++	const float glow = clamp<float>(csmodel_neon_glow, 0.f, 1.f);
++	const double turn = t / TICRATE * clamp<float>(csmodel_neon_speed, 0.f, 6.f);
++	const float beat = 1.f - clamp<float>(csmodel_neon_pulse, 0.f, 1.f) * float(0.5 + 0.5 * sin(turn * 4.));
++	const PalEntry one = uint32_t(*csmodel_neon_color), two = uint32_t(*csmodel_neon_color2);
++	const int mode = csmodel_neon_mode;
++
++	FRenderState& state = renderer->State();
++	state.SetDepthMask(false);
++	// the soft outer ring first, then the bright line
++	for (int ring = glow > 0.f ? 0 : 1; ring < 2; ring++)
++	{
++		const float reach = width * (ring ? 1.f : 2.6f);
++		for (int i = 0; i < 8; i++)
++		{
++			const double a = (i + (ring ? 0 : 0.5)) * M_PI / 4;
++			float r = one.r / 255.f, g = one.g / 255.f, b = one.b / 255.f;
++			if (mode == 1)
++			{
++				const float k = float(0.5 + 0.5 * sin(a - turn * 3.));
++				r += (two.r / 255.f - r) * k; g += (two.g / 255.f - g) * k; b += (two.b / 255.f - b) * k;
++			}
++			else if (mode == 2)
++			{
++				const double h = a - turn * 2.;
++				r = float(0.5 + 0.5 * cos(h)); g = float(0.5 + 0.5 * cos(h - 2.094)); b = float(0.5 + 0.5 * cos(h + 2.094));
++			}
++			const float strength = beat * (ring ? 1.f : glow * 0.6f);
++			state.SetRenderStyle(STYLE_Add);
++			state.SetColor(1.f, 1.f, 1.f, strength);
++			state.SetOutline(r, g, b, reach, 0);
++			state.SetOutlineShift(float(cos(a)) * reach * 2 / max(1, screen->mSceneViewport.width), float(sin(a)) * reach * 2 / max(1, screen->mSceneViewport.height));
++			model->Draw(renderer, bones, mo, !csmodel_neon_hands, true);
++		}
++	}
++	state.SetOutlineShift(0, 0);
++	state.SetOutline(0, 0, 0, 0, 0);
++	state.SetRenderStyle(mo->RenderStyle);
++	state.SetColor(1.f, 1.f, 1.f, 1.f);
++	state.SetDepthMask(true);
++}
++
+ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfrac)
+ {
+ 	player_t* player = &players[consoleplayer];
+@@ -1637,6 +1788,7 @@ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfr
+ 		}
+ 	}
+ 	renderer->BeginDrawHUDModel(player->mo->RenderStyle, view, false, 0);
++	if (csmodel_neon) Neon(renderer, W.model, bones, player->mo, t);
+ 	W.model->Draw(renderer, bones, player->mo);
+ 	renderer->EndDrawHUDModel(player->mo->RenderStyle, 0);
+ }

@@ -130,6 +130,8 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Item outline...", "LauncherItemOutlineMenu"
 	Submenu "Old CS style HUD...", "LauncherCSHudMenu"
 	Submenu "Kill stars...", "LauncherStarMenu"
+	Submenu "Weapon neon outline...", "LauncherNeonGunMenu"
+	Submenu "CS enemy behaviour...", "LauncherCSEnemyMenu"
 	Submenu "CS gun tracers...", "LauncherTracerMenu"
 	Submenu "See enemies in the dark...", "LauncherDarkMenu"
 	Submenu "Auto neon glow...", "LauncherNeonMenu"
@@ -720,4 +722,33 @@ OptionMenu "LauncherKeysMenu"
 	Control "Enemy outline", "toggle r_outline"
 	Control "Thick walls", "toggle r_wallbox"
 	Control "CS models", "toggle csmodel_enable"
+}
+
+OptionValue "LauncherNeonGunMode"
+{
+	0, "One colour"
+	1, "Two colours flowing"
+	2, "Rainbow"
+}
+
+OptionMenu "LauncherNeonGunMenu"
+{
+	Title "Weapon neon outline"
+	Option "Neon outline on CS weapons", "csmodel_neon", "OnOff"
+	Option "Style", "csmodel_neon_mode", "LauncherNeonGunMode"
+	ColorPicker "Colour 1", "csmodel_neon_color"
+	ColorPicker "Colour 2", "csmodel_neon_color2"
+	Slider "Width", "csmodel_neon_width", 0.5, 12.0, 0.5, 1
+	Slider "Outer glow", "csmodel_neon_glow", 0.0, 1.0, 0.05, 2
+	Slider "Animation speed", "csmodel_neon_speed", 0.0, 6.0, 0.25, 2
+	Slider "Pulse", "csmodel_neon_pulse", 0.0, 1.0, 0.05, 2
+	Option "Around the hands too", "csmodel_neon_hands", "OnOff"
+}
+
+OptionMenu "LauncherCSEnemyMenu"
+{
+	Title "CS enemy behaviour"
+	Option "Sound like their gun", "csmodel_enemy_sounds", "OnOff"
+	Option "Stop to reload", "csmodel_enemy_reload", "OnOff"
+	Option "Crouch and jump", "csmodel_enemy_moves", "OnOff"
 }
