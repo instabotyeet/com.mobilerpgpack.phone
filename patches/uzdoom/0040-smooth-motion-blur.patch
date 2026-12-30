@@ -1,0 +1,168 @@
+diff --git a/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.cpp b/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.cpp
+index 7f922e0..ce9001a 100644
+--- a/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.cpp
++++ b/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.cpp
+@@ -87,17 +87,26 @@ CUSTOM_CVAR(Float, gl_bloom_strength, 1.f, CVAR_ARCHIVE)
+ }
+ CVAR(Bool, r_motionblur, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_motionblur_strength, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+-CVAR(Float, r_motionblur_start, 30.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// degrees per second
+-CVAR(Int, r_motionblur_samples, 6, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_motionblur_dead, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// degrees per second without blur
++CVAR(Int, r_motionblur_quality, 20, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// most samples
++CVAR(Float, r_motionblur_trail, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// how much of the blur is left after a 35th of a second
++CVAR(Float, r_motionblur_walk, 0.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// blur from stepping sideways
++CVAR(Float, r_motionblur_bright, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// lights leave streaks
+ 
+ void PPMotionBlur::Render(PPRenderState *renderstate, int fixedcm)
+ {
+-	if (!r_motionblur || fixedcm != CM_DEFAULT || (Velocity.X == 0.f && Velocity.Y == 0.f))
++	if (!r_motionblur || fixedcm != CM_DEFAULT)
++		return;
++	// only as many samples as the length needs: one every few pixels, so a short blur is cheap
++	const float px = Velocity.X * screen->mScreenViewport.width, py = Velocity.Y * screen->mScreenViewport.height;
++	const float length = sqrtf(px * px + py * py);
++	if (length < 2.f)
+ 		return;
+ 
+ 	MotionBlurUniforms uniforms = {};
+ 	uniforms.Velocity = Velocity;
+-	uniforms.Samples = clamp<int>(r_motionblur_samples, 3, 16);
++	uniforms.Samples = clamp<int>(int(length / 5.f) + 2, 3, clamp<int>(r_motionblur_quality, 4, 48));
++	uniforms.Bright = clamp<float>(r_motionblur_bright, 0.f, 1.f);
+ 
+ 	renderstate->PushGroup("motionblur");
+ 	renderstate->Clear();
+diff --git a/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.h b/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.h
+index 70089a2..410c6e4 100644
+--- a/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.h
++++ b/src/common/rendering/hwrenderer/postprocessing/hw_postprocess.h
+@@ -932,7 +932,7 @@ struct MotionBlurUniforms
+ {
+ 	FVector2 Velocity;	// how far the picture moved during the shutter, in texture coordinates
+ 	int Samples;
+-	float Padding0;
++	float Bright;
+ 
+ 	static std::vector<UniformFieldDesc> Desc()
+ 	{
+@@ -940,7 +940,7 @@ struct MotionBlurUniforms
+ 		{
+ 			{ "Velocity", UniformType::Vec2, offsetof(MotionBlurUniforms, Velocity) },
+ 			{ "Samples", UniformType::Int, offsetof(MotionBlurUniforms, Samples) },
+-			{ "Padding0", UniformType::Float, offsetof(MotionBlurUniforms, Padding0) }
++			{ "Bright", UniformType::Float, offsetof(MotionBlurUniforms, Bright) }
+ 		};
+ 	}
+ };
+diff --git a/src/rendering/hwrenderer/hw_entrypoint.cpp b/src/rendering/hwrenderer/hw_entrypoint.cpp
+index 0334b07..3620ce7 100644
+--- a/src/rendering/hwrenderer/hw_entrypoint.cpp
++++ b/src/rendering/hwrenderer/hw_entrypoint.cpp
+@@ -153,36 +153,51 @@ void CollectLights(FLevelLocals* Level, double ticFrac, const HWFrustum *frustum
+ 
+ EXTERN_CVAR(Bool, r_motionblur)
+ EXTERN_CVAR(Float, r_motionblur_strength)
+-EXTERN_CVAR(Float, r_motionblur_start)
++EXTERN_CVAR(Float, r_motionblur_dead)
++EXTERN_CVAR(Float, r_motionblur_trail)
++EXTERN_CVAR(Float, r_motionblur_walk)
+ 
+-// how far the view turned since the last frame, as the motion blur wants it
++// how far the picture moved lately, as the motion blur wants it. What is left of earlier movement fades out, so
++// the blur trails off and does not start and stop from one frame to the next.
+ static void LauncherMotion(const FRenderViewpoint& vp, bool live)
+ {
+-	static double lastYaw, lastPitch;
++	static double lastYaw, lastPitch, x, y;
+ 	static uint64_t lastTime;
+-	float x = 0.f, y = 0.f;
+ 	const uint64_t now = screen->FrameTime;
+ 	const double yaw = vp.Angles.Yaw.Degrees(), pitch = vp.Angles.Pitch.Degrees();
+ 	const double ms = (double)(now - lastTime);
+-	if (live && r_motionblur && ms > 0 && ms < 100)
++	if (live && r_motionblur && ms > 0 && ms < 200)
+ 	{
++		double movex = 0, movey = 0;	// what a 35th of a second shows, whatever the frame rate
+ 		const double dyaw = deltaangle(DAngle::fromDeg(lastYaw), DAngle::fromDeg(yaw)).Degrees();
+ 		const double dpitch = pitch - lastPitch;
+ 		const double speed = sqrt(dyaw * dyaw + dpitch * dpitch) * 1000. / ms;
+-		if (speed > r_motionblur_start && fabs(dyaw) < 60 && fabs(dpitch) < 45)	// (a teleport is no turn)
++		const double hfov = vp.FieldOfView.Degrees();
++		if (speed > r_motionblur_dead && fabs(dyaw) < 60 && fabs(dpitch) < 45)	// (a teleport is no turn)
+ 		{
+-			// the same length at any frame rate: what one 60th of a second shows
+-			const double scale = (1000. / 60.) / ms * clamp<double>(r_motionblur_strength, 0., 3.)
+-				* (speed - r_motionblur_start) / speed;
+-			const double hfov = vp.FieldOfView.Degrees();
+-			x = (float)clamp(dyaw / hfov * scale, -0.08, 0.08);
+-			y = (float)clamp(dpitch / (hfov * 0.75) * scale, -0.08, 0.08);
++			const double scale = (1000. / 35.) / ms * (speed - r_motionblur_dead) / speed;
++			movex = dyaw / hfov * scale;
++			movey = dpitch / (hfov * 0.75) * scale;
+ 		}
++		if (vp.ViewActor != nullptr)
++		{
++			const auto& v = vp.ViewActor->Vel;
++			const double angle = vp.Angles.Yaw.Radians();
++			movex += (v.X * sin(angle) - v.Y * cos(angle)) * 0.0012 * clamp<double>(r_motionblur_walk, 0., 3.);
++		}
++		const double keep = pow(clamp<double>(r_motionblur_trail, 0., 0.95), ms / (1000. / 35.));
++		x = x * keep + movex * (1. - keep);
++		y = y * keep + movey * (1. - keep);
++	}
++	else
++	{
++		x = y = 0;
+ 	}
+ 	lastYaw = yaw;
+ 	lastPitch = pitch;
+ 	lastTime = now;
+-	hw_postprocess.motionblur.SetMotion(x, y);
++	const double strength = clamp<double>(r_motionblur_strength, 0., 4.);
++	hw_postprocess.motionblur.SetMotion((float)clamp(x * strength, -0.12, 0.12), (float)clamp(y * strength, -0.12, 0.12));
+ }
+ 
+ sector_t* RenderViewpoint(FRenderViewpoint& mainvp, AActor* camera, IntRect* bounds, float fov, float ratio, float fovratio, bool mainview, bool toscreen, bool isSavePic)
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index c32886b..11a1c3f 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -3446,11 +3446,14 @@ OptionMenu "BloomBlurOptions" protected
+ 	Slider "Threshold (lower = more glow)", "gl_bloom_threshold", 0, 1.5, 0.05, 2
+ 	Slider "Spread",                        "gl_bloom_amount", 0.1, 4, 0.1, 1
+ 	StaticText " "
+-	StaticText "Motion blur (turning only)", 1
++	StaticText "Motion blur", 1
+ 	Option "Motion blur",                   "r_motionblur", "OnOff"
+ 	Slider "Strength",                      "r_motionblur_strength", 0.1, 3, 0.1, 1
+-	Slider "Starts at (degrees/second)",    "r_motionblur_start", 0, 240, 10, 0
+-	Slider "Quality (samples)",             "r_motionblur_samples", 4, 12, 2, 0
++	Slider "Trail (fades after stopping)",  "r_motionblur_trail", 0, 0.9, 0.05, 2
++	Slider "Light streaks",                 "r_motionblur_bright", 0, 1, 0.05, 2
++	Slider "Blur when strafing",            "r_motionblur_walk", 0, 3, 0.1, 1
++	Slider "No blur below (degrees/sec)",   "r_motionblur_dead", 0, 240, 10, 0
++	Slider "Smoothness (most samples)",     "r_motionblur_quality", 8, 48, 4, 0
+ }
+ 
+ OptionMenu "CSModelOptions" protected
+diff --git a/wadsrc/static/shaders/pp/motionblur.fp b/wadsrc/static/shaders/pp/motionblur.fp
+index 0b0cdf7..f7b4a15 100644
+--- a/wadsrc/static/shaders/pp/motionblur.fp
++++ b/wadsrc/static/shaders/pp/motionblur.fp
+@@ -6,10 +6,13 @@ layout(binding=0) uniform sampler2D InputTexture;
+ void main()
+ {
+ 	vec3 sum = vec3(0.0);
++	vec3 brightest = vec3(0.0);
+ 	for (int i = 0; i < Samples; i++)
+ 	{
+ 		float t = float(i) / float(Samples - 1) - 0.5;
+-		sum += texture(InputTexture, clamp(TexCoord + Velocity * t, 0.0, 1.0)).rgb;
++		vec3 c = texture(InputTexture, clamp(TexCoord + Velocity * t, 0.0, 1.0)).rgb;
++		sum += c;
++		brightest = max(brightest, c);
+ 	}
+-	FragColor = vec4(sum / float(Samples), 1.0);
++	FragColor = vec4(mix(sum / float(Samples), brightest, Bright), 1.0);
+ }
