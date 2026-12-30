@@ -1,0 +1,233 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index 96523ab..ff91225 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -54,6 +54,7 @@ CVAR(String, csmodel_player, "", CVAR_ARCHIVE)		// path, empty = the Doom sprite
+ CVAR(Bool, csmodel_arsenal, true, CVAR_ARCHIVE)	// CS guns replace every Doom and mod weapon
+ CVAR(Float, csmodel_light, 0.55f, CVAR_ARCHIVE)	// the view model is never darker than this
+ CVAR(Float, csmodel_glow, 1.f, CVAR_ARCHIVE)		// strength of the additive skin layers and flashes
++CVAR(Bool, csmodel_player_auto, true, CVAR_ARCHIVE)	// third person and top down use a player model
+ CVAR(Bool, csmodel_enemies, true, CVAR_ARCHIVE)	// monsters wear the CS player models
+ CVAR(Bool, csmodel_enemies_all, false, CVAR_ARCHIVE)	// every monster, not only the soldiers
+ CVAR(Float, csmodel_enemy_range, 2048.f, CVAR_ARCHIVE)	// further away they stay sprites
+@@ -501,7 +502,10 @@ namespace
+ 		bool scanned = false;
+ 		TArray<FCSModel*> weapons, players_;
+ 		TMap<FString, TArray<int>> sounds;	// file name without folder, lower case -> lumps
+-		TMap<const FCSModel*, FCSModel*> held;	// view model -> its p_ model, null when it has none
++		TMap<FString, TArray<int>> parts;	// p_ and w_ file name -> lumps
++		TMap<const FCSModel*, FCSModel*> held;
++		FCSModel* nade = nullptr;
++		bool nadeDone = false;	// view model -> its p_ model, null when it has none
+ 	} Lib;
+ 
+ 	static FString BaseName(const FString& path)	// no folder, no extension, lower case
+@@ -557,7 +561,7 @@ namespace
+ 			if (low.Len() <= 4 || low.Right(4).Compare(".mdl")) continue;
+ 			if (fileSystem.CheckNumForFullName(full) != i) continue;	// overridden by a later file
+ 			FString base = BaseName(low);
+-			if (!base.Left(2).Compare("p_") || !base.Left(2).Compare("w_")) continue;	// third person and dropped weapons
++			if (!base.Left(2).Compare("p_") || !base.Left(2).Compare("w_")) { Lib.parts[base].Push(i); continue; }	// third person and dropped
+ 			auto m = new FCSModel;
+ 			if (!m->Parse(path, i)) { delete m; continue; }
+ 			bool player = m->Containing("run") >= 0 && m->Containing("walk") >= 0;
+@@ -667,8 +671,9 @@ namespace
+ 
+ 	static FCSModel* PlayerModel()
+ 	{
+-		if (!**csmodel_player) return nullptr;
++		if (!**csmodel_player && !csmodel_player_auto) return nullptr;
+ 		Scan();
++		if (!**csmodel_player) return Lib.players_.Size() ? Lib.players_[0] : nullptr;
+ 		static FString last;
+ 		static FCSModel* model = nullptr;
+ 		static bool have = false;
+@@ -741,6 +746,7 @@ namespace
+ 		double start = 0, heard = -1;
+ 		bool idle = true;
+ 		bool hold = false;		// no idle animation: stay on one frame
++		bool atFirst = false;	// that frame is the first one, not the last
+ 		TArray<int> queue;
+ 		int lastAmmo = 0;
+ 		FState* lastState = nullptr;
+@@ -776,6 +782,7 @@ namespace
+ 		W.heard = -1;
+ 		W.idle = idle;
+ 		W.hold = false;
++		W.atFirst = false;
+ 	}
+ 
+ 	// first sequence with the word, leaving out the second mode of two-mode guns unless there is no other
+@@ -808,7 +815,7 @@ namespace
+ 		Start(max(i, 0), true);
+ 		W.hold = true;
+ 		if (last) W.start = Now() - 100000;
+-		else W.start = Now() + 100000;
++		else W.atFirst = true;
+ 	}
+ 
+ 	static void StartDraw()
+@@ -822,6 +829,19 @@ namespace
+ 
+ 	static void StartShoot()
+ 	{
++		if (KindOf(W.model) == 7)
++		{
++			int pin = W.model->Find("prefire");
++			if (pin < 0) pin = W.model->Find("pullpin");
++			int toss = W.model->Find("fire");
++			if (toss < 0) toss = W.model->Find("throw");
++			int draw = Pick("draw");
++			W.queue.Clear();
++			if (pin >= 0) { Start(pin); if (toss >= 0) W.queue.Push(toss); }
++			else if (toss >= 0) Start(toss);
++			if (draw >= 0 && (pin >= 0 || toss >= 0)) W.queue.Push(draw);
++			return;
++		}
+ 		static const char* const Words[] = { "shoot", "fire", "slash", "stab", "combo", "bigshot", "throw", "attack" };
+ 		TArray<int> found, second;
+ 		for (auto word : Words)
+@@ -1003,25 +1023,52 @@ namespace
+ 
+ namespace
+ {
++	// The gun's other models. Packs keep them in their own folder next to models/, so look
++	// through the whole pack first and take any pack's file of that name otherwise.
++	static FCSModel* LoadPart(const FCSModel* gun, const char* prefix)
++	{
++		FString base = BaseName(gun->mFileName);
++		if (!base.Left(2).Compare("v_")) base = base.Mid(2);
++		auto found = Lib.parts.CheckKey(FString(prefix) + base);
++		if (!found || !found->Size()) return nullptr;
++		FString pack = Folder(gun->mFileName);
++		if (pack.Len() > 1) pack = Folder(pack.Left(pack.Len() - 1));
++		int lump = (*found)[found->Size() - 1];
++		if (pack.Len())
++			for (int l : *found)
++				if (!strnicmp(fileSystem.GetFileFullName(l), pack.GetChars(), pack.Len())) { lump = l; break; }
++		auto model = new FCSModel;
++		if (!model->Parse(fileSystem.GetFileFullName(lump), lump)) { delete model; return nullptr; }
++		return model;
++	}
++
+ 	static FCSModel* HeldOf(const FCSModel* gun)
+ 	{
+ 		if (!gun) return nullptr;
+ 		if (auto found = Lib.held.CheckKey(gun)) return *found;
+-		FCSModel* model = nullptr;
+-		FString base = BaseName(gun->mFileName);
+-		if (!base.Left(2).Compare("v_")) base = base.Mid(2);
+-		FString path = Folder(gun->mFileName);
+-		path << "p_" << base << ".mdl";
+-		int lump = fileSystem.CheckNumForFullName(path.GetChars());
+-		if (lump >= 0)
+-		{
+-			model = new FCSModel;
+-			if (!model->Parse(path, lump)) { delete model; model = nullptr; }
+-		}
++		FCSModel* model = LoadPart(gun, "p_");
+ 		Lib.held.Insert(gun, model);
+ 		return model;
+ 	}
+ 
++	// the thrown grenade: the w_ model of the first grenade loaded
++	static FCSModel* NadeModel()
++	{
++		Scan();
++		if (!Lib.nadeDone)
++		{
++			Lib.nadeDone = true;
++			for (auto g : Lib.weapons)
++				if (KindOf(g) == 7 && (Lib.nade = LoadPart(g, "w_"))) break;
++		}
++		return Lib.nade;
++	}
++
++	static bool IsNade(AActor* actor)
++	{
++		return actor->GetClass()->TypeName == FName("LauncherCSNade");
++	}
++
+ 	// The same monster gets the same pick every time, also after loading a save.
+ 	static unsigned Lot(AActor* actor, unsigned salt)
+ 	{
+@@ -1147,11 +1194,12 @@ namespace
+ 		FCSModel* m = Lib.players_[Lot(actor, 1) % Lib.players_.Size()];
+ 		if (!m->Build(renderer)) return;
+ 
+-		// any of the loaded guns that can be seen in a hand
++		// monsters carry the loaded guns; knives and grenades only when there is nothing else
+ 		TArray<FCSModel*> guns;
+-		for (auto g : Lib.weapons) if (HeldOf(g)) guns.Push(g);
++		for (auto g : Lib.weapons) { int k = KindOf(g); if (k >= 1 && k <= 6) guns.Push(g); }
++		if (!guns.Size()) for (auto g : Lib.weapons) guns.Push(g);
+ 		const FCSModel* gun = guns.Size() ? guns[Lot(actor, 2) % guns.Size()] : nullptr;
+-		const char* hold = HoldOf(gun ? ShortName(gun) : FString("knife"));
++		const char* hold = HoldOf(gun ? ShortName(gun) : FString("ak47"));
+ 
+ 		const double t = Now(WorldPaused(true) ? 0 : ticfrac);
+ 		const Body& b = Watch(actor, t);
+@@ -1204,6 +1252,7 @@ bool CSModels_PlayerActive(AActor* actor)
+ {
+ 	if (!csmodel_enable || !actor) return false;
+ 	if (actor->player) return actor->player->mo == actor && PlayerModel() != nullptr;
++	if (IsNade(actor)) return NadeModel() != nullptr;
+ 	return WearsModel(actor);
+ }
+ 
+@@ -1319,7 +1368,7 @@ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfr
+ 	base.m[2][0] = -scale;					base.m[2][3] = float(-csmodel_z) * scale;
+ 
+ 	TArray<VSMatrix> bones;
+-	W.model->Pose(base, W.seq, FrameOf(W.model, W.seq, t - W.start, W.idle && !W.hold), -1, 0, bones);
++	W.model->Pose(base, W.seq, FrameOf(W.model, W.seq, W.atFirst ? 0 : t - W.start, W.idle && !W.hold), -1, 0, bones);
+ 
+ 	VSMatrix view = renderer->GetViewToWorldMatrix();
+ 	renderer->BeginDrawHUDModel(player->mo->RenderStyle, view, false, 0);
+@@ -1329,6 +1378,23 @@ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfr
+ 
+ void CSModels_DrawPlayer(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac)
+ {
++	if (IsNade(actor))
++	{
++		FCSModel* n = NadeModel();
++		if (!n || !n->Build(renderer)) return;
++		Mat flat = {};
++		flat.m[0][0] = flat.m[1][2] = flat.m[2][1] = 1.f;
++		TArray<VSMatrix> bones;
++		n->Pose(flat, 0, 0, -1, 0, bones);
++		VSMatrix world;
++		world.loadIdentity();
++		world.translate(x, z, y);
++		world.rotate(-(float)actor->InterpolatedAngles(ticfrac).Yaw.Degrees(), 0, 1, 0);
++		renderer->BeginDrawModel(actor->RenderStyle, 0, world, false);
++		n->Draw(renderer, bones, actor);
++		renderer->EndDrawModel(actor->RenderStyle, 0);
++		return;
++	}
+ 	if (!actor->player) { DrawMonster(renderer, x, y, z, actor, ticfrac); return; }
+ 	FCSModel* m = PlayerModel();
+ 	if (!m || !m->Build(renderer)) return;
+@@ -1370,6 +1436,10 @@ void CSModels_Shutdown()
+ 	TMap<const FCSModel*, FCSModel*>::Pair* pair;
+ 	while (it.NextPair(pair)) delete pair->Value;
+ 	Lib.held.Clear();
++	Lib.parts.Clear();
++	delete Lib.nade;
++	Lib.nade = nullptr;
++	Lib.nadeDone = false;
+ 	Bodies.Clear();
+ 	BodyLevel = nullptr;
+ 	for (auto m : Lib.weapons) delete m;
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index 0e0aff8..d077418 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -3467,6 +3467,7 @@ OptionMenu "CSModelOptions" protected
+ 	Option "Auto pick by weapon name",      "csmodel_auto", "OnOff"
+ 	StaticText " "
+ 	StaticText "Enemies (needs a player model)", 1
++	Option "CS player in third person/top down", "csmodel_player_auto", "OnOff"
+ 	Option "Enemies use CS models",         "csmodel_enemies", "OnOff"
+ 	Option "Every monster, not just soldiers", "csmodel_enemies_all", "OnOff"
+ 	Slider "Enemy model distance",          "csmodel_enemy_range", 256, 8192, 256, 0

@@ -56,8 +56,7 @@ class LauncherCSGun : Weapon
 			delay = 28;
 			break;
 		case 7:
-			A_FireProjectile("Rocket", 0, false);
-			delay = 40;
+			delay = 1;		// thrown by the Throw states
 			break;
 		default:
 			A_StartSound("weapons/pistol", CHAN_WEAPON);
@@ -69,10 +68,13 @@ class LauncherCSGun : Weapon
 	}
 
 	// the wait after a shot, one tic of which the Fire frame has used
-	action void A_CSWait()
+	action State A_CSWait()
 	{
 		static const int Waits[] = { 15, 7, 1, 2, 44, 1, 27, 39 };
-		if (player) player.GetPSprite(PSP_WEAPON).tics = Waits[clamp(LauncherCSGun(invoker).kind, 0, 7)];
+		let gun = LauncherCSGun(invoker);
+		if (gun.kind == 7) return gun.FindState("Throw");
+		if (player) player.GetPSprite(PSP_WEAPON).tics = Waits[clamp(gun.kind, 0, 7)];
+		return null;
 	}
 
 	action State A_CSCheck()
@@ -113,6 +115,12 @@ class LauncherCSGun : Weapon
 		TNT1 A 0 A_CSCheck();
 		TNT1 A 1 A_CSFire();
 		TNT1 A 1 A_CSWait();
+		TNT1 A 0 A_ReFire();
+		Goto Ready;
+	Throw:
+		TNT1 A 18;
+		TNT1 A 1 A_FireProjectile("LauncherCSNade", 0, false, 4, 6, 0, -6);
+		TNT1 A 24;
 		TNT1 A 0 A_ReFire();
 		Goto Ready;
 	Reload:
@@ -185,3 +193,55 @@ class LauncherCS60 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.Selec
 class LauncherCS61 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1061; } }
 class LauncherCS62 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1062; } }
 class LauncherCS63 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1063; } }
+
+// The thrown grenade. The engine draws the pack's w_ model on it when there is one.
+class LauncherCSNade : Actor
+{
+	int fuse;
+
+	Default
+	{
+		Radius 4;
+		Height 6;
+		Speed 22;
+		Damage 0;
+		Gravity 0.45;
+		Projectile;
+		-NOGRAVITY
+		+BOUNCEONWALLS
+		+BOUNCEONFLOORS
+		+CANBOUNCEWATER
+		BounceType "Doom";
+		BounceFactor 0.45;
+		WallBounceFactor 0.45;
+		BounceCount 8;
+	}
+
+	override void Tick()
+	{
+		Super.Tick();
+		if (!bNoInteraction && !isFrozen() && ++fuse == 60) SetStateLabel("Boom");
+	}
+
+	States
+	{
+	Spawn:
+		PLSS A 1 Bright;
+		Loop;
+	Death:
+		PLSS A 1;
+		Wait;
+	Boom:
+		MISL B 6 Bright
+		{
+			bNoGravity = true;
+			bMissile = false;
+			Vel = (0, 0, 0);
+			A_StartSound("weapons/rocklx", CHAN_BODY);
+			A_Explode(160, 160);
+		}
+		MISL C 5 Bright;
+		MISL D 5 Bright;
+		Stop;
+	}
+}

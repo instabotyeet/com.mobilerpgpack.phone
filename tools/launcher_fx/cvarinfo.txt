@@ -140,3 +140,13 @@ server float lfx_al_spacing = 192.0;
 server float lfx_al_max = 48.0;
 server float lfx_al_range = 1600.0;
 server string lfx_al_names = "";
+
+server bool lfx_cshud = false;
+server float lfx_cs_size = 1.0;
+server float lfx_cs_alpha = 0.9;
+server float lfx_cs_margin = 16.0;
+server color lfx_cs_color = "ff b0 00";
+server color lfx_cs_red = "ff 30 20";
+server bool lfx_cs_bars = true;
+server bool lfx_cs_back = true;
+server int lfx_cs_lowhp = 30;

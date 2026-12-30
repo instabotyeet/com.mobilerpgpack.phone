@@ -125,6 +125,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Water puddles...", "LauncherPuddleMenu"
 	Submenu "Enemy outline...", "LauncherOutlineMenu"
 	Submenu "Item outline...", "LauncherItemOutlineMenu"
+	Submenu "Old CS style HUD...", "LauncherCSHudMenu"
 	Submenu "See enemies in the dark...", "LauncherDarkMenu"
 	Submenu "Auto neon glow...", "LauncherNeonMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
@@ -614,4 +615,19 @@ OptionMenu "LauncherItemOutlineMenu"
 	Slider "Soft glow", "r_outline_itemglow", 0.0, 1.0, 0.05, 2
 	Slider "Pulse", "r_outline_itempulse", 0.0, 1.0, 0.05, 2
 	Slider "Range", "r_outline_itemrange", 256.0, 8192.0, 256.0, 0
+}
+
+OptionMenu "LauncherCSHudMenu"
+{
+	Title "CS style HUD"
+	Option "CS style HUD", "lfx_cshud", "OnOff"
+	Slider "Screen size (12 hides Doom bar)", "screenblocks", 10, 12, 1, 0
+	Slider "Size", "lfx_cs_size", 0.5, 2.5, 0.1, 1
+	Slider "Opacity", "lfx_cs_alpha", 0.1, 1.0, 0.05, 2
+	Slider "Distance from edge", "lfx_cs_margin", 0, 120, 4, 0
+	ColorPicker "Colour", "lfx_cs_color"
+	ColorPicker "Low or reloading colour", "lfx_cs_red"
+	Slider "Health turns red at", "lfx_cs_lowhp", 0, 100, 5, 0
+	Option "Bars", "lfx_cs_bars", "OnOff"
+	Option "Dark background", "lfx_cs_back", "OnOff"
 }
