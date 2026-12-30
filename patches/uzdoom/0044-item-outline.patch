@@ -1,0 +1,57 @@
+diff --git a/src/rendering/hwrenderer/scene/hw_sprites.cpp b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+index 82cd6ae..bb2a52d 100644
+--- a/src/rendering/hwrenderer/scene/hw_sprites.cpp
++++ b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+@@ -78,6 +78,10 @@ CVAR(Bool, r_outline_items, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Int, r_outline_mode, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// 0 one colour, 1 by health, 2 rainbow
+ CVAR(Color, r_outline_color, 0xff3020, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Color, r_outline_itemcolor, 0x30c0ff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_outline_itemwidth, 2.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_outline_itemglow, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_outline_itempulse, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_outline_itemrange, 2048.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_outline_width, 2.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_outline_glow, 0.4f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Float, r_outline_pulse, 0.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+@@ -98,10 +102,15 @@ static float LauncherMinLight(AActor* actor)
+ static void LauncherOutline(FRenderState& state, AActor* actor, const DVector3& eye)
+ {
+ 	int kind = 0;
+-	if (r_outline && actor && (actor->Pos() - eye).Length() <= r_outline_range)
++	if (actor && (r_outline || r_outline_items))
+ 	{
+-		if ((actor->flags3 & MF3_ISMONSTER) && actor->health > 0 && !(actor->flags & MF_FRIENDLY)) kind = 1;
+-		else if (r_outline_items && actor->IsKindOf(NAME_Inventory)) kind = 2;
++		// enemies and items have their own switch and range
++		const double away = (actor->Pos() - eye).Length();
++		if ((actor->flags3 & MF3_ISMONSTER) && actor->health > 0 && !(actor->flags & MF_FRIENDLY))
++		{
++			if (r_outline && away <= r_outline_range) kind = 1;
++		}
++		else if (r_outline_items && actor->IsKindOf(NAME_Inventory) && away <= r_outline_itemrange) kind = 2;
+ 	}
+ 	if (kind == 0)
+ 	{
+@@ -118,15 +127,19 @@ static void LauncherOutline(FRenderState& state, AActor* actor, const DVector3&
+ 		g = clamp(share * 2.f, 0.f, 1.f);
+ 		b = 0.15f;
+ 	}
+-	else if (r_outline_mode == 2)
++	else if (kind == 1 && r_outline_mode == 2)
+ 	{
+ 		const double turn = seconds * 2.5;
+ 		r = float(0.5 + 0.5 * sin(turn));
+ 		g = float(0.5 + 0.5 * sin(turn + 2.094));
+ 		b = float(0.5 + 0.5 * sin(turn + 4.189));
+ 	}
+-	const float bright = float(1. - clamp<float>(r_outline_pulse, 0.f, 1.f) * (0.5 + 0.5 * sin(seconds * 5.)));
+-	state.SetOutline(r * bright, g * bright, b * bright, clamp<float>(r_outline_width, 0.5f, 8.f), clamp<float>(r_outline_glow, 0.f, 1.f));
++	const bool item = kind == 2;
++	const float pulse = item ? r_outline_itempulse : r_outline_pulse;
++	const float width = item ? r_outline_itemwidth : r_outline_width;
++	const float glow = item ? r_outline_itemglow : r_outline_glow;
++	const float bright = float(1. - clamp<float>(pulse, 0.f, 1.f) * (0.5 + 0.5 * sin(seconds * 5.)));
++	state.SetOutline(r * bright, g * bright, b * bright, clamp<float>(width, 0.5f, 8.f), clamp<float>(glow, 0.f, 1.f));
+ }
+ //==========================================================================
+ //
