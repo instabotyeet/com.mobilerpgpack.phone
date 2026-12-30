@@ -172,6 +172,19 @@ class LauncherHudHandler : StaticEventHandler
 		return count;
 	}
 
+	// the CS model walking, seen from the side and facing the other name; the sprite otherwise
+	private int Model(Actor who, LauncherKill kill, bool killer)
+	{
+		for (int f = 0; f < 4; f++)
+		{
+			TextureID tex = who.CSPicture(f, killer ? 6 : 2);
+			if (!tex.IsValid()) return Walk(who, kill, killer);
+			if (killer) kill.killerFrames[f] = tex;
+			else kill.victimFrames[f] = tex;
+		}
+		return 4;
+	}
+
 	override void WorldThingDied(WorldEvent e)
 	{
 		Actor dead = e.Thing;
@@ -195,12 +208,12 @@ class LauncherHudHandler : StaticEventHandler
 		{
 			kill.victim = dead.GetTag();
 		}
-		kill.victimCount = Walk(dead, kill, false);
+		kill.victimCount = Model(dead, kill, false);
 
 		if (source && source != dead)
 		{
 			kill.killer = source.player ? source.player.GetUserName() : source.GetTag();
-			kill.killerCount = Walk(source, kill, true);
+			kill.killerCount = Model(source, kill, true);
 			if (source.player && source.player.ReadyWeapon) kill.weapon = source.player.ReadyWeapon.GetTag();
 		}
 

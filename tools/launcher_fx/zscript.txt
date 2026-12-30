@@ -245,6 +245,18 @@ class LauncherEffectsHandler : StaticEventHandler
 			double depth = to dot forward;
 			if (depth < 8) continue;
 
+			double depthScale = w * 0.5 / (depth * tanx);
+			// a CS model wearer shows its model instead of the sprite
+			int side = int(((atan2(-to.y, -to.x) - a.angle + 22.5) % 360.0 + 360.0) % 360.0 / 45.0) & 7;
+			TextureID cs = a.CSPicture((level.maptime / 8) & 3, side);
+			if (cs.IsValid())
+			{
+				double s = clamp(CVar.FindCVar("csmodel_player_scale").GetFloat(), 0.3, 2.0) * depthScale;
+				double cx = x + w * 0.5 * (1.0 + (to dot right) / depth / tanx);
+				double cy = y + h * 0.5 * (1.0 - (to dot up) / depth / tany);
+				DrawGhost(cs, cx - 48 * s, cy - 80 * s * stretch, 96 * s, 84 * s * stretch, false, alpha, red);
+				continue;
+			}
 			int rotation = int(((atan2(to.y, to.x) - a.angle + 202.5) % 360.0 + 360.0) % 360.0 / 22.5) & 15;
 			TextureID tex;
 			bool flip;
@@ -260,16 +272,21 @@ class LauncherEffectsHandler : StaticEventHandler
 			double sw = size.x * a.scale.x * unit, sh = size.y * a.scale.y * unit * stretch;
 			double left = sx - (flip ? size.x - off.x : off.x) * a.scale.x * unit;
 			double top = sy - off.y * a.scale.y * unit * stretch;
-			if (red)
-			{
-				Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, sw, DTA_DestHeightF, sh, DTA_TopLeft, true,
-					DTA_FlipX, flip, DTA_Alpha, alpha, DTA_FillColor, 0xFF2020);
-			}
-			else
-			{
-				Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, sw, DTA_DestHeightF, sh, DTA_TopLeft, true,
-					DTA_FlipX, flip, DTA_Alpha, alpha);
-			}
+			DrawGhost(tex, left, top, sw, sh, flip, alpha, red);
+		}
+	}
+
+	private ui void DrawGhost(TextureID tex, double left, double top, double wide, double high, bool flip, double alpha, bool red)
+	{
+		if (red)
+		{
+			Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, wide, DTA_DestHeightF, high, DTA_TopLeft, true,
+				DTA_FlipX, flip, DTA_Alpha, alpha, DTA_FillColor, 0xFF2020);
+		}
+		else
+		{
+			Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, wide, DTA_DestHeightF, high, DTA_TopLeft, true,
+				DTA_FlipX, flip, DTA_Alpha, alpha);
 		}
 	}
 

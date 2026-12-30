@@ -1,0 +1,275 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index ff91225..27b8e12 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -18,6 +18,7 @@
+ #include "a_pickups.h"
+ #include "hwrenderer/data/hw_renderstate.h"
+ #include <algorithm>
++#include "vm.h"
+ #include "doomstat.h"
+ #include "filesystem.h"
+ #include "g_levellocals.h"
+@@ -109,6 +110,7 @@ namespace
+ 			SourceLump = -1;
+ 			ImageID = ++NextID;
+ 		}
++		const uint8_t* Pixels() const { return mPixels; }
+ 		int CopyPixels(FBitmap* bmp, int conversion, int frame) override
+ 		{
+ 			const uint8_t* pal = mPixels + Width * Height;
+@@ -137,7 +139,7 @@ namespace
+ 	struct Bone { FString name; int parent; float value[6], scale[6]; };
+ 	struct Event { int frame; int event; FString options; };
+ 	struct Seq { FString name; float fps; int frames, flags, blends, animindex, group; TArray<Event> events; };
+-	struct Surface { int first, count; FGameTexture* skin; bool additive; };
++	struct Surface { int first, count; FGameTexture* skin; bool additive; const uint8_t* pixels; int w, h; bool holes; };
+ 
+ 	struct Mat { float m[3][4]; };
+ 
+@@ -192,6 +194,7 @@ namespace
+ 		TArray<Surface> Surfaces;
+ 		TArray<FModelVertex> Verts;
+ 		TArray<unsigned int> Indices;	// shared corners are skinned once
++		TArray<uint8_t> VertBones;
+ 		int NumVerts = 0;
+ 		bool GeometryDone = false;
+ 
+@@ -299,7 +302,7 @@ namespace
+ 			int numtex = clamp(tr.I32(180), 0, 512), texindex = tr.I32(184);
+ 			int numskinref = tr.I32(192), skinindex = tr.I32(200);
+ 
+-			struct Tex { FGameTexture* tex = nullptr; int w = 1, h = 1, flags = 0; };
++			struct Tex { FGameTexture* tex = nullptr; int w = 1, h = 1, flags = 0; const uint8_t* pixels = nullptr; };
+ 			TArray<Tex> textures;
+ 			textures.Resize(numtex);
+ 			for (int i = 0; i < numtex; i++)
+@@ -308,9 +311,10 @@ namespace
+ 				int flags = tr.I32(at + 64), w = tr.I32(at + 68), h = tr.I32(at + 72), data = tr.I32(at + 76);
+ 				if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || !tr.Has(data, (int64_t)w * h + 768)) continue;
+ 				FStringf name("CSMDL:%s:%d", mFileName.GetChars(), i);
+-				auto game = MakeGameTexture(new FImageTexture(new FMdlImage(tr.data + data, w, h, !!(flags & 0x40))), name.GetChars(), ETextureType::Override);
++				auto image = new FMdlImage(tr.data + data, w, h, !!(flags & 0x40));
++				auto game = MakeGameTexture(new FImageTexture(image), name.GetChars(), ETextureType::Override);
+ 				TexMan.AddGameTexture(game, false);
+-				textures[i] = { game, w, h, flags };
++				textures[i] = { game, w, h, flags, image->Pixels() };
+ 			}
+ 
+ 			int numbodies = clamp(r.I32(204), 0, 32), bodyindex = r.I32(208);
+@@ -360,6 +364,7 @@ namespace
+ 							v.SetBoneSelector(bone < (int)Bones.Size() ? bone : 0, 0, 0, 0);
+ 							v.SetBoneWeight(255, 0, 0, 0);
+ 							unsigned int at = Verts.Push(v);
++							VertBones.Push(bone < (int)Bones.Size() ? bone : 0);
+ 							seen.Insert(key, at);
+ 							run.Push(at);
+ 						}
+@@ -370,7 +375,7 @@ namespace
+ 							else { Indices.Push(run[i - 2]); Indices.Push(run[i - 1]); Indices.Push(run[i]); }
+ 						}
+ 					}
+-					if ((int)Indices.Size() > first) Surfaces.Push({ first, (int)Indices.Size() - first, tx.tex, !!(tx.flags & 0x20) });
++					if ((int)Indices.Size() > first) Surfaces.Push({ first, (int)Indices.Size() - first, tx.tex, !!(tx.flags & 0x20), tx.pixels, tx.w, tx.h, !!(tx.flags & 0x40) });
+ 				}
+ 			}
+ 			NumVerts = Verts.Size();
+@@ -1188,6 +1193,14 @@ namespace
+ 		renderer->EndDrawModel(actor->RenderStyle, 0);
+ 	}
+ 
++	static FCSModel* GunOf(AActor* actor)
++	{
++		TArray<FCSModel*> guns;
++		for (auto g : Lib.weapons) { int k = KindOf(g); if (k >= 1 && k <= 6) guns.Push(g); }
++		if (!guns.Size()) for (auto g : Lib.weapons) guns.Push(g);
++		return guns.Size() ? guns[Lot(actor, 2) % guns.Size()] : nullptr;
++	}
++
+ 	static void DrawMonster(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac)
+ 	{
+ 		if (!Lib.players_.Size()) return;
+@@ -1195,10 +1208,7 @@ namespace
+ 		if (!m->Build(renderer)) return;
+ 
+ 		// monsters carry the loaded guns; knives and grenades only when there is nothing else
+-		TArray<FCSModel*> guns;
+-		for (auto g : Lib.weapons) { int k = KindOf(g); if (k >= 1 && k <= 6) guns.Push(g); }
+-		if (!guns.Size()) for (auto g : Lib.weapons) guns.Push(g);
+-		const FCSModel* gun = guns.Size() ? guns[Lot(actor, 2) % guns.Size()] : nullptr;
++		const FCSModel* gun = GunOf(actor);
+ 		const char* hold = HoldOf(gun ? ShortName(gun) : FString("ak47"));
+ 
+ 		const double t = Now(WorldPaused(true) ? 0 : ticfrac);
+@@ -1233,6 +1243,150 @@ namespace
+ 	}
+ }
+ 
++//==========================================================================
++// Pictures of a model for the flat HUD
++//==========================================================================
++
++namespace
++{
++	enum { PicW = 146, PicH = 128 };
++	static const float PicUnit = PicH / 84.f;	// 96 x 84 units, from 40 under the hips
++
++	class FCSPicture : public FImageSource
++	{
++		TArray<uint32_t> bgra;
++	public:
++		FCSPicture(TArray<uint32_t>&& pixels) : bgra(std::move(pixels))
++		{
++			Width = PicW;
++			Height = PicH;
++			bMasked = true;
++			bTranslucent = 0;
++			SourceLump = -1;
++			ImageID = ++NextID;
++		}
++		int CopyPixels(FBitmap* bmp, int conversion, int frame) override
++		{
++			for (int y = 0; y < Height; y++) memcpy(bmp->GetPixels() + y * bmp->GetPitch(), &bgra[y * Width], Width * 4);
++			return -1;
++		}
++	};
++
++	static TMap<FString, int> Pictures;
++
++	// seen from the side given by right/nearer, z-buffered, texture colours only
++	static void Raster(FCSModel* m, const TArray<Mat>& pose, float sinA, float cosA, TArray<uint32_t>& out, TArray<float>& depth)
++	{
++		if (!m->GeometryDone) { m->GeometryDone = true; m->LoadGeometry(); }
++		struct P { float x, y, z, u, v; };
++		TArray<P> pts;
++		pts.Resize(m->Verts.Size());
++		for (unsigned i = 0; i < m->Verts.Size(); i++)
++		{
++			const FModelVertex& v = m->Verts[i];
++			const Mat& b = pose[m->VertBones[i]];
++			float w[3];
++			for (int k = 0; k < 3; k++) w[k] = b.m[k][0] * v.x + b.m[k][1] * v.y + b.m[k][2] * v.z + b.m[k][3];
++			pts[i] = { PicW * 0.5f + (-sinA * w[0] + cosA * w[1]) * PicUnit, (44.f - w[2]) * PicUnit, cosA * w[0] + sinA * w[1], v.u, v.v };
++		}
++		for (auto& s : m->Surfaces)
++		{
++			if (s.additive || !s.pixels) continue;
++			const uint8_t* pal = s.pixels + s.w * s.h;
++			for (int i = s.first; i + 2 < s.first + s.count; i += 3)
++			{
++				const P& a = pts[m->Indices[i]], &b = pts[m->Indices[i + 1]], &c = pts[m->Indices[i + 2]];
++				float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
++				if (fabsf(area) < 1e-4f) continue;
++				int x0 = max(0, (int)floorf(min(a.x, min(b.x, c.x)))), x1 = min(PicW - 1, (int)ceilf(max(a.x, max(b.x, c.x))));
++				int y0 = max(0, (int)floorf(min(a.y, min(b.y, c.y)))), y1 = min(PicH - 1, (int)ceilf(max(a.y, max(b.y, c.y))));
++				for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++)
++				{
++					float px = x + 0.5f, py = y + 0.5f;
++					float wa = ((b.x - px) * (c.y - py) - (b.y - py) * (c.x - px)) / area;
++					float wb = ((c.x - px) * (a.y - py) - (c.y - py) * (a.x - px)) / area;
++					float wc = 1 - wa - wb;
++					if (wa < 0 || wb < 0 || wc < 0) continue;
++					float d = wa * a.z + wb * b.z + wc * c.z;
++					if (d <= depth[y * PicW + x]) continue;
++					float u = wa * a.u + wb * b.u + wc * c.u, v = wa * a.v + wb * b.v + wc * c.v;
++					int tx = clamp((int)((u - floorf(u)) * s.w), 0, s.w - 1), ty = clamp((int)((v - floorf(v)) * s.h), 0, s.h - 1);
++					int t = s.pixels[ty * s.w + tx];
++					if (s.holes && t == 255) continue;
++					depth[y * PicW + x] = d;
++					auto lift = [](int c) { return min(255, c * 5 / 4 + 16); };
++					out[y * PicW + x] = 0xff000000u | lift(pal[t * 3]) << 16 | lift(pal[t * 3 + 1]) << 8 | lift(pal[t * 3 + 2]);
++				}
++			}
++		}
++	}
++
++	static int Picture(FCSModel* body, const FCSModel* gun, int frame, int rot)
++	{
++		frame &= 3;
++		rot &= 7;
++		FStringf key("%s|%s|%d|%d", body->mFileName.GetChars(), gun ? gun->mFileName.GetChars() : "", frame, rot);
++		if (auto found = Pictures.CheckKey(key)) return *found;
++
++		int legs = body->Find("walk");
++		if (legs < 0) legs = body->Find("run");
++		if (legs < 0) legs = 0;
++		int upper = body->Find(FStringf("ref_aim_%s", HoldOf(gun ? ShortName(gun) : FString("ak47"))).GetChars());
++		if (upper < 0) upper = body->Containing("ref_aim_");
++		if (upper < 0) { upper = legs; legs = -1; }
++		const double legframe = legs >= 0 ? body->Seqs[legs].frames * frame / 4.0 : 0;
++
++		Mat flat = {};
++		flat.m[0][0] = flat.m[1][1] = flat.m[2][2] = 1.f;
++		TArray<VSMatrix> unused;
++		TArray<Mat> pose, held;
++		body->Pose(flat, upper, 0, legs, legframe, unused, &pose);
++
++		TArray<uint32_t> pixels;
++		TArray<float> depth;
++		pixels.Resize(PicW * PicH);
++		depth.Resize(PicW * PicH);
++		for (auto& p : pixels) p = 0;
++		for (auto& d : depth) d = -1e9f;
++		const float a = float(rot * M_PI / 4), sinA = sinf(a), cosA = cosf(a);
++		Raster(body, pose, sinA, cosA, pixels, depth);
++		if (FCSModel* p = HeldOf(gun))
++		{
++			p->Pose(flat, 0, 0, -1, 0, unused, &held, body, &pose);
++			Raster(p, held, sinA, cosA, pixels, depth);
++		}
++
++		FStringf name("CSPIC%u", Pictures.CountUsed());
++		auto game = MakeGameTexture(new FImageTexture(new FCSPicture(std::move(pixels))), name.GetChars(), ETextureType::Override);
++		int id = TexMan.AddGameTexture(game, false).GetIndex();
++		Pictures.Insert(key, id);
++		return id;
++	}
++}
++
++// 0 (no texture) when the actor has no CS model
++static int CSPictureOf(AActor* actor, int frame, int rot)
++{
++	if (!csmodel_enable || !actor) return 0;
++	if (actor->player)
++	{
++		FCSModel* body = PlayerModel();
++		return body ? Picture(body, ModelFor(actor->player->ReadyWeapon), frame, rot) : 0;
++	}
++	if (!csmodel_enemies || !(actor->flags3 & MF3_ISMONSTER) || (!csmodel_enemies_all && !IsSoldier(actor))) return 0;
++	Scan();
++	if (!Lib.players_.Size()) return 0;
++	return Picture(Lib.players_[Lot(actor, 1) % Lib.players_.Size()], GunOf(actor), frame, rot);
++}
++
++DEFINE_ACTION_FUNCTION(AActor, CSPicture)
++{
++	PARAM_SELF_PROLOGUE(AActor);
++	PARAM_INT(frame);
++	PARAM_INT(rot);
++	ACTION_RETURN_INT(CSPictureOf(self, frame, rot));
++}
++
+ //==========================================================================
+ 
+ FSpriteModelFrame* CSModels_Marker()
+@@ -1437,6 +1591,7 @@ void CSModels_Shutdown()
+ 	while (it.NextPair(pair)) delete pair->Value;
+ 	Lib.held.Clear();
+ 	Lib.parts.Clear();
++	Pictures.Clear();
+ 	delete Lib.nade;
+ 	Lib.nade = nullptr;
+ 	Lib.nadeDone = false;
+diff --git a/wadsrc/static/zscript/actors/actor.zs b/wadsrc/static/zscript/actors/actor.zs
+index 275867f..0412a8a 100644
+--- a/wadsrc/static/zscript/actors/actor.zs
++++ b/wadsrc/static/zscript/actors/actor.zs
+@@ -843,6 +843,8 @@ class Actor : Thinker native
+ 	native bool StartConversation(Actor player, bool faceTalker = true, bool saveAngle = true, bool rumble = true);
+ 
+ 	native clearscope string GetTag(string defstr = "") const;
++	// a picture of the CS model this actor wears, invalid when it wears none
++	native clearscope TextureID CSPicture(int frame, int rot);
+ 	native clearscope string GetCharacterName() const;
+ 	native void SetTag(string defstr = "");
+ 	native clearscope double GetBobOffset(double frac = 0) const;
