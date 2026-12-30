@@ -126,6 +126,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Enemy outline...", "LauncherOutlineMenu"
 	Submenu "Item outline...", "LauncherItemOutlineMenu"
 	Submenu "Old CS style HUD...", "LauncherCSHudMenu"
+	Submenu "CS gun tracers...", "LauncherTracerMenu"
 	Submenu "See enemies in the dark...", "LauncherDarkMenu"
 	Submenu "Auto neon glow...", "LauncherNeonMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
@@ -370,6 +371,9 @@ OptionMenu "LauncherFeedMenu"
 	Option "Position", "lfx_kf_pos", "LauncherKfPos"
 	Slider "Distance from edge", "lfx_kf_margin", 0.0, 200.0, 4.0, 0
 	Slider "Move up or down", "lfx_kf_offy", -200.0, 500.0, 10.0, 0
+	Slider "Move left or right", "lfx_kf_offx", -900.0, 900.0, 20.0, 0
+	Slider "Space between rows", "lfx_kf_gap", 0.0, 40.0, 2.0, 0
+	Option "Oldest row on top", "lfx_kf_oldfirst", "OnOff"
 	StaticText " "
 	StaticText "Animation", 1
 	Option "Comes in", "lfx_kf_stylein", "LauncherKfIn"
@@ -383,11 +387,15 @@ OptionMenu "LauncherFeedMenu"
 	Slider "Overall size", "lfx_kf_size", 0.5, 2.5, 0.1, 1
 	Slider "Text size", "lfx_kf_textsize", 0.6, 2.0, 0.1, 1
 	Slider "Most rows", "lfx_kf_rows", 1.0, 8.0, 1.0, 0
+	Slider "Picture size", "lfx_kf_picsize", 0.5, 2.0, 0.1, 1
+	Slider "Skull size", "lfx_kf_skullsize", 0.5, 2.0, 0.1, 1
 	StaticText " "
 	StaticText "Colour", 1
 	ColorPicker "My name", "lfx_kf_color"
 	ColorPicker "Monster killer name", "lfx_kf_color2"
 	ColorPicker "Skull", "lfx_kf_skullcolor"
+	ColorPicker "Victim name", "lfx_kf_victimcolor"
+	ColorPicker "Background colour", "lfx_kf_backcolor"
 	Option "RGB rainbow", "lfx_kf_rgb", "OnOff"
 	Slider "RGB speed", "lfx_kf_rgbspeed", 0.0, 2.0, 0.05, 2
 	Option "Background", "lfx_kf_back", "LauncherKfBack"
@@ -398,6 +406,7 @@ OptionMenu "LauncherFeedMenu"
 	Option "Walking sprites", "lfx_kf_sprites", "OnOff"
 	Option "Skull icon", "lfx_kf_skull", "OnOff"
 	Option "Weapon name", "lfx_kf_weapon", "OnOff"
+	Option "Names when pictures show", "lfx_kf_names", "OnOff"
 	Option "Kill streak (x2, x3)", "lfx_kf_streak", "OnOff"
 }
 
@@ -630,4 +639,16 @@ OptionMenu "LauncherCSHudMenu"
 	Slider "Health turns red at", "lfx_cs_lowhp", 0, 100, 5, 0
 	Option "Bars", "lfx_cs_bars", "OnOff"
 	Option "Dark background", "lfx_cs_back", "OnOff"
+}
+
+OptionMenu "LauncherTracerMenu"
+{
+	Title "CS gun tracers"
+	Option "Tracers", "lfx_tr", "OnOff"
+	ColorPicker "Colour", "lfx_tr_color"
+	Slider "Thickness", "lfx_tr_size", 0.5, 8.0, 0.5, 1
+	Slider "Opacity", "lfx_tr_alpha", 0.1, 1.0, 0.05, 2
+	Slider "Gap between dots", "lfx_tr_gap", 4.0, 64.0, 2.0, 0
+	Slider "Stays for (tics)", "lfx_tr_life", 1, 20, 1, 0
+	Slider "Starts this far away", "lfx_tr_start", 16.0, 256.0, 8.0, 0
 }

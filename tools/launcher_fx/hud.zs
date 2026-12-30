@@ -576,17 +576,23 @@ class LauncherHudHandler : StaticEventHandler
 			String more = kill.streak > 1 && I("lfx_kf_streak") ? String.Format("x%d", kill.streak) : "";
 
 			double gap = 10 * base;
-			double picture = sprites ? rowHeight - 6 * base : 0;
-			double iconSize = icon ? 36 * base : 0;
+			double picture = sprites ? (rowHeight - 6 * base) * F("lfx_kf_picsize") : 0;
+			double iconSize = icon ? 36 * base * F("lfx_kf_skullsize") : 0;
+			if (I("lfx_kf_names") == 0) { left = kill.killer.Length() > 0 && !sprites ? left : ""; right = sprites && kill.victimCount > 0 ? "" : right; }
 			double width = gap;
-			if (left.Length() > 0) width += (sprites && kill.killerCount > 0 ? picture + gap : 0) + TextWidth(left, textHeight) + gap;
+			bool killerPic = sprites && kill.killer.Length() > 0 && kill.killerCount > 0;
+			width += killerPic ? picture + gap : 0;
+			if (left.Length() > 0) width += TextWidth(left, textHeight) + gap;
 			if (tool.Length() > 0) width += TextWidth(tool, textHeight * 0.75) + gap;
 			width += iconSize + gap;
 			width += TextWidth(right, textHeight) + gap + (sprites && kill.victimCount > 0 ? picture + gap : 0);
 			if (more.Length() > 0) width += TextWidth(more, textHeight) + gap;
 
 			double x = onRight ? Screen.GetWidth() - margin - width : margin;
-			double slot = drawn * (rowHeight + 6 * base);
+			x += F("lfx_kf_offx") * Screen.GetHeight() / 1080.0;
+			int place = drawn;
+			if (I("lfx_kf_oldfirst")) place = max(0, min(kills.Size(), rows) - 1 - drawn);
+			double slot = place * (rowHeight + F("lfx_kf_gap") * base);
 			double y = fromBottom ? Screen.GetHeight() * 0.78 - rowHeight - slot - offset : margin + slot + offset;
 			drawn++;
 
@@ -619,7 +625,7 @@ class LauncherHudHandler : StaticEventHandler
 			int background = I("lfx_kf_back");
 			if (background > 0)
 			{
-				Box(x, y, width, rowHeight, Color(255, 0, 0, 0), alpha * F("lfx_kf_backalpha"));
+				Box(x, y, width, rowHeight, Picked("lfx_kf_backcolor"), alpha * F("lfx_kf_backalpha"));
 				double strip = 6 * base;
 				if (background == 2) Box(onRight ? x + width - strip : x, y, strip, rowHeight, accent, alpha);
 				else if (background == 3)
@@ -633,13 +639,13 @@ class LauncherHudHandler : StaticEventHandler
 			double textY = y + (rowHeight - textHeight) * 0.5;
 			double bottom = y + rowHeight - 3 * base;
 			double at = x + gap;
+			if (killerPic)
+			{
+				Picture(kill, true, at + picture * 0.5, bottom, picture, alpha, step);
+				at += picture + gap;
+			}
 			if (left.Length() > 0)
 			{
-				if (sprites && kill.killerCount > 0)
-				{
-					Picture(kill, true, at + picture * 0.5, bottom, picture, alpha, step);
-					at += picture + gap;
-				}
 				Text(left, at, textY, textHeight, accent, alpha, rainbow ? hue : -1);
 				at += TextWidth(left, textHeight) + gap;
 			}
@@ -656,7 +662,7 @@ class LauncherHudHandler : StaticEventHandler
 					DTA_DestHeightF, sz, DTA_TopLeft, true, DTA_Color, Picked("lfx_kf_skullcolor"), DTA_Alpha, alpha);
 			}
 			at += iconSize + gap;
-			Text(right, at, textY, textHeight, Color(255, 255, 255, 255), alpha);
+			Text(right, at, textY, textHeight, Picked("lfx_kf_victimcolor"), alpha);
 			at += TextWidth(right, textHeight) + gap;
 			if (sprites && kill.victimCount > 0)
 			{

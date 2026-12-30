@@ -32,27 +32,27 @@ class LauncherCSGun : Weapon
 			break;
 		case 1:
 			A_StartSound("weapons/pistol", CHAN_WEAPON);
-			A_FireBullets(1.5, 1, 1, 14, "BulletPuff", FBF_NORANDOM);
+			A_FireBullets(1.5, 1, 1, 14, "LauncherCSPuff", FBF_NORANDOM);
 			delay = 8;
 			break;
 		case 2:
 			A_StartSound("weapons/pistol", CHAN_WEAPON);
-			A_FireBullets(3.5, 2.5, -1, 11, "BulletPuff", FBF_NORANDOM);
+			A_FireBullets(3.5, 2.5, -1, 11, "LauncherCSPuff", FBF_NORANDOM);
 			delay = 2;
 			break;
 		case 4:
 			A_StartSound("weapons/shotgf", CHAN_WEAPON);
-			A_FireBullets(0, 0, 1, 180, "BulletPuff", FBF_NORANDOM);
+			A_FireBullets(0, 0, 1, 180, "LauncherCSPuff", FBF_NORANDOM);
 			delay = 45;
 			break;
 		case 5:
 			A_StartSound("weapons/pistol", CHAN_WEAPON);
-			A_FireBullets(4, 3, -1, 15, "BulletPuff", FBF_NORANDOM);
+			A_FireBullets(4, 3, -1, 15, "LauncherCSPuff", FBF_NORANDOM);
 			delay = 2;
 			break;
 		case 6:
 			A_StartSound("weapons/shotgf", CHAN_WEAPON);
-			A_FireBullets(6, 4, 9, 8, "BulletPuff", FBF_NORANDOM);
+			A_FireBullets(6, 4, 9, 8, "LauncherCSPuff", FBF_NORANDOM);
 			delay = 28;
 			break;
 		case 7:
@@ -60,7 +60,7 @@ class LauncherCSGun : Weapon
 			break;
 		default:
 			A_StartSound("weapons/pistol", CHAN_WEAPON);
-			A_FireBullets(2.5, 1.8, -1, 17, "BulletPuff", FBF_NORANDOM);
+			A_FireBullets(2.5, 1.8, -1, 17, "LauncherCSPuff", FBF_NORANDOM);
 			delay = 3;
 			break;
 		}
@@ -243,5 +243,43 @@ class LauncherCSNade : Actor
 		MISL C 5 Bright;
 		MISL D 5 Bright;
 		Stop;
+	}
+}
+
+// Marks where a CS bullet ends and draws the streak from the shooter to there.
+class LauncherCSPuff : BulletPuff
+{
+	Default
+	{
+		+ALWAYSPUFF
+		+PUFFONACTORS
+		+PUFFGETSOWNER
+	}
+
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		if (!target || !target.player || !CVar.FindCVar("lfx_tr").GetBool()) return;
+		// from a little right of and below the eyes, about where the muzzle is
+		Vector3 from = (target.pos.xy, target.player.viewz - 7);
+		from.xy += AngleToVector(target.angle - 90, 5);
+		Vector3 way = level.Vec3Diff(from, pos);
+		double length = way.Length();
+		if (length < 1) return;
+		way /= length;
+		int col = CVar.FindCVar("lfx_tr_color").GetInt();
+		double size = CVar.FindCVar("lfx_tr_size").GetFloat();
+		double alpha = CVar.FindCVar("lfx_tr_alpha").GetFloat();
+		int life = clamp(CVar.FindCVar("lfx_tr_life").GetInt(), 1, 35);
+		double gap = max(4.0, CVar.FindCVar("lfx_tr_gap").GetFloat());
+		double start = CVar.FindCVar("lfx_tr_start").GetFloat();
+		// never more than 80 dots a shot, however far it goes
+		gap = max(gap, (length - start) / 80);
+		for (double d = start; d < length; d += gap)
+		{
+			Vector3 at = level.Vec3Diff(pos, level.Vec3Offset(from, way * d));
+			A_SpawnParticle(col | 0xff000000, SPF_FULLBRIGHT, life, size, 0, at.x, at.y, at.z,
+				0, 0, 0, 0, 0, 0, alpha, alpha / life);
+		}
 	}
 }
