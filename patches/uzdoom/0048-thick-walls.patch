@@ -1,0 +1,319 @@
+diff --git a/src/rendering/hwrenderer/scene/hw_drawinfo.cpp b/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
+index ec01969..10f4481 100644
+--- a/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
++++ b/src/rendering/hwrenderer/scene/hw_drawinfo.cpp
+@@ -477,6 +477,288 @@ HWDecal *HWDrawInfo::AddDecal(bool onmirror)
+ 	return decal;
+ }
+ 
++//-----------------------------------------------------------------------------
++//
++// Android launcher: thick walls for top down and third person. A Doom wall with nothing
++// behind it is a sheet of paper; seen from above it gets a top, a mirrored far side and
++// closed ends, all built from the map's own lines.
++//
++//-----------------------------------------------------------------------------
++CVAR(Bool, r_wallbox, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_wallbox_width, 16.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_wallbox_light, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_wallbox_near, 0.35f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// how solid the side facing the camera is
++CVAR(String, r_wallbox_texture, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// empty = each wall's own
++CVAR(String, r_wallbox_toptexture, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// empty = same as the sides
++CVAR(Float, r_wallbox_toplight, 1.2f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Color, r_wallbox_tint, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Bool, r_wallbox_ends, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Bool, r_wallbox_edge, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Color, r_wallbox_edgecolor, 0x8c887c, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_wallbox_edgewidth, 1.5f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_wallbox_range, 3500.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++// a floor under everything, where there would be black
++CVAR(Bool, r_wallbox_ground, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(String, r_wallbox_groundtexture, "CEIL5_1", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_wallbox_groundlight, 0.6f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Color, r_wallbox_groundtint, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_wallbox_groundscale, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++CVAR(Float, r_wallbox_grounddepth, 8.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// below the lowest floor
++
++namespace
++{
++	struct FWallBox { DVector2 off1, off2; bool solid, end1, end2; };
++	struct FWallDraw { int index; FGameTexture* tex; float r, g, b, alpha; };	// no texture = plain colour
++
++	TArray<FWallBox> WallBoxes;
++	TArray<FWallDraw> WallDraws;
++	const HWDrawInfo* WallOwner = nullptr;
++	FString WallMap;
++	line_t* WallLines = nullptr;
++	float WallWidth = -1;
++	double WallLowest = 0;
++
++	bool OneSided(const line_t& l)
++	{
++		return l.backsector == nullptr && l.sidedef[0] != nullptr && !(l.sidedef[0]->Flags & WALLF_POLYOBJ) && l.Delta().Length() > 0.5;
++	}
++
++	// pointing away from the room, into the nothing behind the wall
++	DVector2 Outward(const line_t& l)
++	{
++		const DVector2 d = l.Delta().Unit();
++		return DVector2(-d.Y, d.X);
++	}
++
++	// how far one can go from 'from' along 'dir' before meeting another line
++	double Room(FLevelLocals* Level, const DVector2& from, const DVector2& dir, double most, const line_t* self)
++	{
++		double best = most;
++		for (auto& l : Level->lines)
++		{
++			if (&l == self) continue;
++			const DVector2 a = l.v1->fPos(), e = l.Delta(), w = a - from;
++			const double den = dir.X * e.Y - dir.Y * e.X;
++			if (fabs(den) < 1e-6) continue;
++			const double t = (w.X * e.Y - w.Y * e.X) / den, u = (w.X * dir.Y - w.Y * dir.X) / den;
++			if (t > 0.1 && t < best && u >= 0 && u <= 1) best = t;
++		}
++		return best;
++	}
++
++	void BuildWallBoxes(FLevelLocals* Level, float width)
++	{
++		WallMap = Level->MapName;
++		WallLines = Level->lines.Size() ? &Level->lines[0] : nullptr;
++		WallWidth = width;
++		WallBoxes.Resize(Level->lines.Size());
++		WallLowest = 32767;
++		for (auto& sec : Level->sectors)
++			for (auto l : sec.Lines) WallLowest = min(WallLowest, sec.floorplane.ZatPoint(l->v1->fPos()));
++
++		TMap<const vertex_t*, int> starts, ends;
++		for (unsigned i = 0; i < Level->lines.Size(); i++)
++		{
++			const line_t& l = Level->lines[i];
++			if (!OneSided(l)) continue;
++			starts.Insert(l.v1, i);
++			ends.Insert(l.v2, i);
++		}
++		for (unsigned i = 0; i < Level->lines.Size(); i++)
++		{
++			const line_t& l = Level->lines[i];
++			FWallBox& box = WallBoxes[i];
++			box.solid = OneSided(l);
++			if (!box.solid) continue;
++
++			const DVector2 n = Outward(l);
++			// thinner where another room is close behind
++			double thick = width;
++			const DVector2 a = l.v1->fPos(), d = l.Delta();
++			for (double at : { 0.1, 0.5, 0.9 })
++			{
++				const double room = Room(Level, a + d * at, n, width * 2, &l);
++				if (room < width * 2) thick = min(thick, room * 0.5);
++			}
++			// join the neighbours without a gap at the corner
++			auto corner = [&](int* other, bool& open)
++			{
++				open = other == nullptr;
++				if (!other) return n * thick;
++				const DVector2 m = Outward(Level->lines[*other]);
++				const double k = 1 + (n.X * m.X + n.Y * m.Y);
++				if (k < 0.15) return n * thick;
++				DVector2 o = (n + m) * (thick / k);
++				const double len = o.Length();
++				if (len > thick * 2.5) o *= thick * 2.5 / len;
++				return o;
++			};
++			box.off1 = corner(ends.CheckKey(l.v1), box.end1);
++			box.off2 = corner(starts.CheckKey(l.v2), box.end2);
++		}
++	}
++
++	void WallQuad(FGameTexture* tex, float light, float alpha, const DVector3 (&p)[4], const FVector2 (&uv)[4], PalEntry tint)
++	{
++		auto verts = screen->mVertexData->AllocVertices(4);
++		for (int i = 0; i < 4; i++) verts.first[i].Set((float)p[i].X, (float)p[i].Z, (float)p[i].Y, uv[i].X, uv[i].Y);
++		WallDraws.Push({ (int)verts.second, tex, light * tint.r / 255.f, light * tint.g / 255.f, light * tint.b / 255.f, alpha });
++	}
++
++	void CreateWallBoxes(HWDrawInfo* di)
++	{
++		WallDraws.Clear();
++		WallOwner = di;
++		auto Level = di->Level;
++		const auto& vp = di->Viewpoint;
++		player_t* player = &players[consoleplayer];
++		// only for a camera standing outside the player, never in first person
++		if (!r_wallbox || !playeringame[consoleplayer] || !vp.camera || vp.camera == player->mo) return;
++
++		const float width = clamp<float>(r_wallbox_width, 2.f, 64.f);
++		if (WallMap.Compare(Level->MapName) || WallWidth != width || WallBoxes.Size() != Level->lines.Size() ||
++			(Level->lines.Size() && WallLines != &Level->lines[0])) BuildWallBoxes(Level, width);
++
++		auto named = [](const char* name) -> FGameTexture*
++		{
++			if (!*name) return nullptr;
++			FTextureID id = TexMan.CheckForTexture(name, ETextureType::Wall, FTextureManager::TEXMAN_TryAny);
++			return id.isValid() ? TexMan.GetGameTexture(id, true) : nullptr;
++		};
++		FGameTexture* chosen = named(r_wallbox_texture);
++		FGameTexture* toptex = named(r_wallbox_toptexture);
++		const PalEntry tint((uint32_t)r_wallbox_tint);
++		const PalEntry edgecolor((uint32_t)r_wallbox_edgecolor);
++		const double range = clamp<float>(r_wallbox_range, 500.f, 16000.f);
++		const DVector3 eye = vp.Pos;
++
++		double groundZ = 0;
++		const bool ground = r_wallbox_ground;
++		if (ground)
++		{
++			groundZ = WallLowest - clamp<float>(r_wallbox_grounddepth, 1.f, 512.f);
++			FGameTexture* gt = named(r_wallbox_groundtexture);
++			if (!gt)
++			{
++				FTextureID id = player->mo->Sector->GetTexture(sector_t::floor);
++				if (id.isValid()) gt = TexMan.GetGameTexture(id, true);
++			}
++			if (gt && gt->GetDisplayWidth() > 0 && eye.Z > groundZ + 1)
++			{
++				const double scale = clamp<float>(r_wallbox_groundscale, 0.25f, 8.f);
++				const double gw = gt->GetDisplayWidth() * scale, gh = gt->GetDisplayHeight() * scale;
++				// follows the camera by whole tiles, so the picture stands still
++				const double x0 = floor((eye.X - range) / gw) * gw, y0 = floor((eye.Y - range) / gh) * gh;
++				const double x1 = x0 + ceil(range * 2 / gw + 1) * gw, y1 = y0 + ceil(range * 2 / gh + 1) * gh;
++				const float u = float((x1 - x0) / gw), v = float((y1 - y0) / gh);
++				const DVector3 p[4] = { { x0, y1, groundZ }, { x1, y1, groundZ }, { x0, y0, groundZ }, { x1, y0, groundZ } };
++				const FVector2 uv[4] = { { 0, 0 }, { u, 0 }, { 0, v }, { u, v } };
++				WallQuad(gt, clamp<float>(r_wallbox_groundlight, 0.02f, 1.f), 1.f, p, uv, PalEntry((uint32_t)r_wallbox_groundtint));
++			}
++		}
++		const float nearAlpha = clamp<float>(r_wallbox_near, 0.f, 1.f);
++		for (unsigned i = 0; i < Level->lines.Size(); i++)
++		{
++			if (!WallBoxes[i].solid) continue;
++			const line_t& l = Level->lines[i];
++			const FWallBox& box = WallBoxes[i];
++			const DVector2 a = l.v1->fPos(), b = l.v2->fPos();
++			const DVector2 mid = (a + b) * 0.5 - eye.XY();
++			if (mid.LengthSquared() > range * range) continue;
++
++			sector_t* sec = l.frontsector;
++			const double c1 = sec->ceilingplane.ZatPoint(a), c2 = sec->ceilingplane.ZatPoint(b);
++			// with a ground under the map the boxes stand on it
++			const double f1 = ground ? groundZ : sec->floorplane.ZatPoint(a), f2 = ground ? groundZ : sec->floorplane.ZatPoint(b);
++			if (eye.Z <= max(c1, c2) + 1) continue;		// not seen from above
++
++			FGameTexture* tex = chosen;
++			if (!tex)
++			{
++				side_t* side = l.sidedef[0];
++				for (int part : { side_t::mid, side_t::top, side_t::bottom })
++				{
++					FTextureID id = side->GetTexture(part);
++					if (id.isValid()) { tex = TexMan.GetGameTexture(id, true); break; }
++				}
++			}
++			if (!tex || tex->GetDisplayWidth() <= 0 || tex->GetDisplayHeight() <= 0) continue;
++
++			const float tw = tex->GetDisplayWidth(), th = tex->GetDisplayHeight();
++			const float light = clamp<float>(sec->lightlevel / 255.f * r_wallbox_light, 0.05f, 1.f);
++			const float len = (float)(b - a).Length();
++			const DVector2 a2 = a + box.off1, b2 = b + box.off2;
++			const float across = (float)box.off1.Length() / th;
++
++			// the top, the wall's picture pulled from one side to the other
++			{
++				const DVector3 p[4] = { { a, c1 }, { b, c2 }, { a2, c1 }, { b2, c2 } };
++				const FVector2 uv[4] = { { 0, 0 }, { len / tw, 0 }, { 0, across }, { len / tw, across } };
++				FGameTexture* top = toptex && toptex->GetDisplayWidth() > 0 ? toptex : tex;
++				WallQuad(top, min(1.f, light * clamp<float>(r_wallbox_toplight, 0.1f, 3.f)), 1.f, p, uv, tint);
++				if (r_wallbox_edge)
++				{
++					// a thin line along both sides of the top, a hair above it
++					const double w = clamp<float>(r_wallbox_edgewidth, 0.5f, 8.f);
++					const DVector2 in = Outward(l) * w;
++					const DVector2 lines[2][4] = { { a, b, a + in, b + in }, { a2 - in, b2 - in, a2, b2 } };
++					const FVector2 none[4] = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } };
++					for (auto& q : lines)
++					{
++						const DVector3 e[4] = { { q[0], c1 + 0.3 }, { q[1], c2 + 0.3 }, { q[2], c1 + 0.3 }, { q[3], c2 + 0.3 } };
++						WallQuad(nullptr, 1.f, 1.f, e, none, edgecolor);
++					}
++				}
++			}
++			// the far side, mirrored, when the camera is out in the nothing behind the wall
++			const DVector2 n = Outward(l), from = eye.XY() - a2;
++			if (nearAlpha > 0 && from.X * n.X + from.Y * n.Y > 0 && c1 - f1 >= 1)
++			{
++				const DVector3 p[4] = { { a2, c1 }, { b2, c2 }, { a2, f1 }, { b2, f2 } };
++				const FVector2 uv[4] = { { len / tw, 0 }, { 0, 0 }, { len / tw, float(c1 - f1) / th }, { 0, float(c2 - f2) / th } };
++				WallQuad(tex, light * 0.85f, nearAlpha, p, uv, tint);
++			}
++			// closed ends where the wall stops, at door frames
++			for (int e = 0; e < 2; e++)
++			{
++				if (!r_wallbox_ends || !(e ? box.end2 : box.end1)) continue;
++				const DVector2 s = e ? b : a, t = e ? b2 : a2;
++				const double c = e ? c2 : c1, f = e ? f2 : f1;
++				if (c - f < 1) continue;
++				const float w = (float)(t - s).Length() / tw, h = float(c - f) / th;
++				const DVector3 p[4] = { { s, c }, { t, c }, { s, f }, { t, f } };
++				const FVector2 uv[4] = { { 0, 0 }, { w, 0 }, { 0, h }, { w, h } };
++				WallQuad(tex, light * 0.75f, 1.f, p, uv, tint);
++			}
++		}
++	}
++
++	// solid: the opaque parts; otherwise the see-through ones
++	void DrawWallBoxes(HWDrawInfo* di, FRenderState& state, bool solid)
++	{
++		if (WallOwner != di || !WallDraws.Size()) return;
++		state.EnableTexture(true);
++		state.EnableFog(false);
++		state.SetLightIndex(-1);
++		state.SetNoSoftLightLevel();
++		state.SetRenderStyle(solid ? STYLE_Source : STYLE_Translucent);
++		if (!solid) state.SetDepthMask(false);
++		for (auto& w : WallDraws)
++		{
++			if ((w.alpha >= 1.f) != solid) continue;
++			state.EnableTexture(w.tex != nullptr);
++			if (w.tex) state.SetMaterial(w.tex, UF_Texture, 0, CLAMP_NONE, NO_TRANSLATION, -1, nullptr);
++			state.SetColor(w.r, w.g, w.b, w.alpha);
++			state.Draw(DT_TriangleStrip, w.index, 4);
++		}
++		if (!solid) state.SetDepthMask(true);
++		state.EnableTexture(gl_texture);
++		state.SetColor(1.f, 1.f, 1.f, 1.f);
++		state.SetRenderStyle(STYLE_Source);
++		state.EnableFog(true);
++	}
++}
++
+ //-----------------------------------------------------------------------------
+ //
+ // CreateScene
+@@ -561,6 +843,7 @@ void HWDrawInfo::CreateScene(bool drawpsprites)
+ 	HandleHackedSubsectors();	// open sector hacks for deep water
+ 	PrepareUnhandledMissingTextures();
+ 	DispatchRenderHacks();
++	if (outer == nullptr) CreateWallBoxes(this);
+ 	screen->mLights->Unmap();
+ 	screen->mBones->Unmap();
+ 	screen->mVertexData->Unmap();
+@@ -617,7 +900,7 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+ 	state.EnableBrightmap(true);
+ 	drawlists[GLDL_PLAINWALLS].DrawWalls(this, state, false);
+ 	drawlists[GLDL_PLAINFLATS].DrawFlats(this, state, false);
+-
++	DrawWallBoxes(this, state, true);
+ 
+ 	// Part 2: masked geometry. This is set up so that only pixels with alpha>gl_mask_threshold will show
+ 	state.AlphaFunc(Alpha_GEqual, gl_mask_threshold);
+@@ -657,6 +940,8 @@ void HWDrawInfo::RenderScene(FRenderState &state)
+ 		state.SetDepthMask(true);
+ 	}
+ 
++	DrawWallBoxes(this, state, false);
++	state.SetRenderStyle(STYLE_Translucent);
+ 	state.SetMist(false);
+ 
+ 	RenderAll.Unclock();
