@@ -124,6 +124,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Moving fog...", "LauncherMistMenu"
 	Submenu "Water puddles...", "LauncherPuddleMenu"
 	Submenu "Enemy outline...", "LauncherOutlineMenu"
+	Submenu "Item outline...", "LauncherItemOutlineMenu"
 	Submenu "See enemies in the dark...", "LauncherDarkMenu"
 	Submenu "Auto neon glow...", "LauncherNeonMenu"
 	Submenu "Item glow...", "LauncherGlowMenu"
@@ -548,9 +549,6 @@ OptionMenu "LauncherOutlineMenu"
 	Slider "Soft glow", "r_outline_glow", 0.0, 1.0, 0.05, 2
 	Slider "Pulse", "r_outline_pulse", 0.0, 1.0, 0.05, 2
 	Slider "Range", "r_outline_range", 256.0, 8192.0, 256.0, 0
-	StaticText " "
-	Option "Outline items too", "r_outline_items", "OnOff"
-	ColorPicker "Item colour", "r_outline_itemcolor"
 }
 
 OptionValue "LauncherHDFit"
@@ -605,4 +603,15 @@ OptionMenu "LauncherLightsMenu" protected
 	StaticText "Missed a lamp?", 1
 	SafeCommand "Make what I'm aiming at a lamp", "closemenu; netevent lfx_al_add"
 	TextField "My lamp textures", "lfx_al_names"
+}
+
+OptionMenu "LauncherItemOutlineMenu"
+{
+	Title "Item outline"
+	Option "Item outline", "r_outline_items", "OnOff"
+	ColorPicker "Item colour", "r_outline_itemcolor"
+	Slider "Thickness", "r_outline_itemwidth", 0.5, 8.0, 0.5, 1
+	Slider "Soft glow", "r_outline_itemglow", 0.0, 1.0, 0.05, 2
+	Slider "Pulse", "r_outline_itempulse", 0.0, 1.0, 0.05, 2
+	Slider "Range", "r_outline_itemrange", 256.0, 8192.0, 256.0, 0
 }
