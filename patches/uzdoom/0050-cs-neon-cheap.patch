@@ -1,0 +1,60 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index ee9868d..84b47f8 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -1689,7 +1689,6 @@ void CSModels_Tick()
+ static void Neon(FHWModelRenderer* renderer, FCSModel* model, const TArray<VSMatrix>& bones, AActor* mo, double t)
+ {
+ 	const float width = clamp<float>(csmodel_neon_width, 0.5f, 12.f);
+-	const float glow = clamp<float>(csmodel_neon_glow, 0.f, 1.f);
+ 	const double turn = t / TICRATE * clamp<float>(csmodel_neon_speed, 0.f, 6.f);
+ 	const float beat = 1.f - clamp<float>(csmodel_neon_pulse, 0.f, 1.f) * float(0.5 + 0.5 * sin(turn * 4.));
+ 	const PalEntry one = uint32_t(*csmodel_neon_color), two = uint32_t(*csmodel_neon_color2);
+@@ -1697,13 +1696,12 @@ static void Neon(FHWModelRenderer* renderer, FCSModel* model, const TArray<VSMat
+ 
+ 	FRenderState& state = renderer->State();
+ 	state.SetDepthMask(false);
+-	// the soft outer ring first, then the bright line
+-	for (int ring = glow > 0.f ? 0 : 1; ring < 2; ring++)
++	// four diagonal copies only: sixteen were far too much overdraw on phones
+ 	{
+-		const float reach = width * (ring ? 1.f : 2.6f);
+-		for (int i = 0; i < 8; i++)
++		const float reach = width;
++		for (int i = 0; i < 4; i++)
+ 		{
+-			const double a = (i + (ring ? 0 : 0.5)) * M_PI / 4;
++			const double a = (i + 0.5) * M_PI / 2;
+ 			float r = one.r / 255.f, g = one.g / 255.f, b = one.b / 255.f;
+ 			if (mode == 1)
+ 			{
+@@ -1715,7 +1713,7 @@ static void Neon(FHWModelRenderer* renderer, FCSModel* model, const TArray<VSMat
+ 				const double h = a - turn * 2.;
+ 				r = float(0.5 + 0.5 * cos(h)); g = float(0.5 + 0.5 * cos(h - 2.094)); b = float(0.5 + 0.5 * cos(h + 2.094));
+ 			}
+-			const float strength = beat * (ring ? 1.f : glow * 0.6f);
++			const float strength = beat;
+ 			state.SetRenderStyle(STYLE_Add);
+ 			state.SetColor(1.f, 1.f, 1.f, strength);
+ 			state.SetOutline(r, g, b, reach, 0);
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 279573c..160c419 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -1251,6 +1251,16 @@ void main()
+ #endif
+ 
+ #ifndef DIRECT_COPY
++	// a model's neon copy: flat colour, so skip the textures and all the lighting
++	if (uOutlineB.z != 0.0 || uOutlineB.w != 0.0)
++	{
++		FragColor = vec4(uOutlineA.rgb, vColor.a);
++#ifdef GBUFFER_PASS
++		FragFog = vec4(0.0, 0.0, 0.0, 1.0);
++		FragNormal = vec4(vEyeNormal.xyz * 0.5 + 0.5, 1.0);
++#endif
++		return;
++	}
+ 	float ghost = 2.0;
+ 	if (uGhostB.x > 0.5)
+ 	{
