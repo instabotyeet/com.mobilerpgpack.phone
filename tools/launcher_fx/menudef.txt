@@ -369,6 +369,18 @@ OptionMenu "LauncherHpMenu"
 	Slider "Opacity", "lfx_hp_alpha", 0.2, 1.0, 0.05, 2
 	Slider "Empty part opacity", "lfx_hp_back", 0.0, 1.0, 0.05, 2
 	Slider "Range", "lfx_hp_range", 256.0, 8192.0, 256.0, 0
+	StaticText " "
+	StaticText "Look", 1
+	Slider "Round ends", "lfx_hp_corner", 0.0, 1.0, 0.05, 2
+	Slider "Slant", "lfx_hp_slant", -2.0, 2.0, 0.25, 2
+	Slider "Border thickness", "lfx_hp_border", 0.0, 4.0, 0.25, 2
+	ColorPicker "Border colour", "lfx_hp_bordercolor"
+	ColorPicker "Empty part colour", "lfx_hp_backcolor"
+	ColorPicker "Damage trail colour", "lfx_hp_trailcolor"
+	Slider "Gloss", "lfx_hp_gloss", 0.0, 1.0, 0.05, 2
+	Option "Number place", "lfx_hp_numberpos", "LauncherHpNumberPos"
+	ColorPicker "Number colour", "lfx_hp_numbercolor"
+	ColorPicker "Name colour", "lfx_hp_namecolor"
 }
 
 OptionMenu "LauncherFeedMenu"
@@ -406,7 +418,6 @@ OptionMenu "LauncherFeedMenu"
 	ColorPicker "Background colour", "lfx_kf_backcolor"
 	Option "RGB rainbow", "lfx_kf_rgb", "OnOff"
 	Slider "RGB speed", "lfx_kf_rgbspeed", 0.0, 2.0, 0.05, 2
-	Option "Background", "lfx_kf_back", "LauncherKfBack"
 	Slider "Background opacity", "lfx_kf_backalpha", 0.0, 1.0, 0.05, 2
 	Slider "Opacity", "lfx_kf_alpha", 0.2, 1.0, 0.05, 2
 	StaticText " "
@@ -416,6 +427,20 @@ OptionMenu "LauncherFeedMenu"
 	Option "Weapon name", "lfx_kf_weapon", "OnOff"
 	Option "Names when pictures show", "lfx_kf_names", "OnOff"
 	Option "Kill streak (x2, x3)", "lfx_kf_streak", "OnOff"
+	StaticText " "
+	StaticText "Look", 1
+	Option "Background", "lfx_kf_style", "LauncherKfStyle"
+	Slider "Round corners", "lfx_kf_corner", 0.0, 1.0, 0.05, 2
+	Slider "Row height", "lfx_kf_height", 0.7, 1.8, 0.05, 2
+	Slider "Space inside", "lfx_kf_pad", 0.3, 3.0, 0.1, 1
+	Slider "Glow", "lfx_kf_glow", 0.0, 1.0, 0.05, 2
+	Slider "Colour wash on your kills", "lfx_kf_tint", 0.0, 0.8, 0.02, 2
+	Slider "Accent line thickness", "lfx_kf_strip", 0.0, 16.0, 0.5, 1
+	Option "Accent line place", "lfx_kf_stripside", "LauncherKfStripSide"
+	Slider "Border thickness", "lfx_kf_border", 0.0, 8.0, 0.5, 1
+	ColorPicker "Border colour", "lfx_kf_bordercolor"
+	ColorPicker "Weapon name colour", "lfx_kf_toolcolor"
+	ColorPicker "Streak colour", "lfx_kf_streakcolor"
 }
 
 OptionValue "LauncherStatsPos"
@@ -764,4 +789,30 @@ OptionMenu "LauncherMuzzleMenu"
 	Slider "Size", "lfx_mf_size", 2.0, 40.0, 1.0, 0
 	Slider "Opacity", "lfx_mf_alpha", 0.1, 1.0, 0.05, 2
 	Slider "Stays for (tics)", "lfx_mf_life", 1, 8, 1, 0
+}
+
+OptionValue "LauncherKfStyle"
+{
+	0, "Soft fade"
+	1, "Rounded card"
+	2, "Glass"
+	3, "Slanted"
+	4, "Plain box"
+	5, "Nothing"
+}
+
+OptionValue "LauncherKfStripSide"
+{
+	0, "Outer end"
+	1, "Inner end"
+	2, "Underneath"
+	3, "On top"
+}
+
+OptionValue "LauncherHpNumberPos"
+{
+	0, "Above"
+	1, "Inside"
+	2, "Right"
+	3, "Left"
 }

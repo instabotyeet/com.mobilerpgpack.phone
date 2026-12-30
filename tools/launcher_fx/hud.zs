@@ -305,6 +305,41 @@ class LauncherHudHandler : StaticEventHandler
 		if (w >= 0.5 && h >= 0.5 && alpha > 0) Screen.Dim(shade, clamp(alpha, 0.0, 1.0), int(x + 0.5), int(y + 0.5), int(w + 0.5), max(1, int(h + 0.5)));
 	}
 
+	// A box with round corners and, if wanted, slanted ends, painted in thin rows.
+	// thick > 0 paints only its edge. fade > 0 lets it die away towards one side.
+	private static ui void Shape(double x, double y, double w, double h, double radius, double slant, Color shade, double alpha,
+		double thick = 0, int fade = 0)
+	{
+		if (w < 1 || h < 1 || alpha <= 0) return;
+		radius = clamp(radius, 0.0, min(w, h) * 0.5);
+		int top = int(y + 0.5), bottom = int(y + h + 0.5);
+		int step = (radius < 1 && slant == 0) ? max(1, bottom - top) : max(1, (bottom - top) / 24);
+		for (int row = top; row < bottom; row += step)
+		{
+			int tall = min(step, bottom - row);
+			double mid = row + tall * 0.5 - y;
+			double edge = min(mid, h - mid), inset = 0;
+			if (radius >= 1 && edge < radius) inset = radius - sqrt(max(0.0, radius * radius - (radius - edge) * (radius - edge)));
+			double left = x + inset + slant * (0.5 - mid / h), wide = w - inset * 2;
+			if (thick > 0 && mid > thick && mid < h - thick)
+			{
+				Screen.Dim(shade, alpha, int(left), row, max(1, int(thick + 0.5)), tall);
+				Screen.Dim(shade, alpha, int(left + wide - thick + 0.5), row, max(1, int(thick + 0.5)), tall);
+			}
+			else if (fade != 0)
+			{
+				for (int k = 0; k < 16; k++)
+				{
+					double a = (k + 0.5) / 16.0;
+					if (fade < 0) a = 1.0 - a;	// solid on the left
+					int from = int(left + wide * k / 16.0), to = int(left + wide * (k + 1) / 16.0);
+					if (to > from) Screen.Dim(shade, alpha * a * a * (3.0 - 2.0 * a), from, row, to - from, tall);
+				}
+			}
+			else Screen.Dim(shade, clamp(alpha, 0.0, 1.0), int(left + 0.5), row, max(1, int(wide + 0.5)), tall);
+		}
+	}
+
 	override void RenderOverlay(RenderEvent e)
 	{
 		if (automapactive) return;
@@ -570,10 +605,12 @@ class LauncherHudHandler : StaticEventHandler
 			else
 			{
 				double left = sx - w * 0.5, ytop = sy - h;
-				double edge = max(1.0, 2 * base);
-				Box(left - edge, ytop - edge, w + edge * 2, h + edge * 2, Color(255, 0, 0, 0), alpha * 0.85);
-				Box(left, ytop, w, h, Color(255, 40, 40, 40), alpha * F("lfx_hp_back"));
-				if (anim == 0 || anim == 2) Box(left, ytop, w * trail, h, Color(255, 255, 255, 255), alpha * 0.75);
+				double edge = F("lfx_hp_border") * base * 2;
+				double radius = F("lfx_hp_corner") * h * 0.5, slant = F("lfx_hp_slant") * h;
+				if (edge >= 0.5) Shape(left - edge, ytop - edge, w + edge * 2, h + edge * 2, radius > 0 ? radius + edge : 0, slant,
+					Picked("lfx_hp_bordercolor"), alpha * 0.9, max(1.0, edge));
+				Shape(left, ytop, w, h, radius, slant, Picked("lfx_hp_backcolor"), alpha * F("lfx_hp_back"));
+				if ((anim == 0 || anim == 2) && trail > share) Shape(left, ytop, w * trail, h, radius, slant, Picked("lfx_hp_trailcolor"), alpha * 0.75);
 				if (mode == 2)
 				{
 					// the rainbow runs along the bar
@@ -584,24 +621,37 @@ class LauncherHudHandler : StaticEventHandler
 						Box(left + w * from, ytop, w * min(1.0 / 16.0, share - from) + 1, h, Rainbow(hue + from), alpha);
 					}
 				}
-				else Box(left, ytop, w * share, h, shade, alpha);
-				Box(left, ytop, w * share, h * 0.4, Color(255, 255, 255, 255), alpha * 0.28);
+				else if (share > 0) Shape(left, ytop, w * share, h, radius, slant, shade, alpha);
+				if (share > 0 && F("lfx_hp_gloss") > 0)
+				{
+					Shape(left, ytop, w * share, h * 0.45, radius, slant, Color(255, 255, 255, 255), alpha * F("lfx_hp_gloss") * 0.6);
+					Shape(left + radius, ytop + h * 0.7, w * share - radius * 2, h * 0.3, 0, 0, Color(255, 0, 0, 0), alpha * F("lfx_hp_gloss") * 0.45);
+				}
 				if (style == 1)
 				{
 					int parts = clamp(I("lfx_hp_segments"), 2, 30);
-					for (int k = 1; k < parts; k++) Box(left + w * k / parts - edge * 0.5, ytop, edge, h, Color(255, 0, 0, 0), alpha);
+					for (int k = 1; k < parts; k++) Box(left + w * k / parts - base, ytop, max(1.0, 2 * base), h, Color(255, 0, 0, 0), alpha);
 				}
 				if (I("lfx_hp_number"))
 				{
 					String health = String.Format("%d", max(0, a.health));
-					Text(health, sx - TextWidth(health, textHeight) * 0.5, numberY, textHeight, Color(255, 255, 255, 255), alpha);
-					numberY -= textHeight * 0.85;
+					int where = I("lfx_hp_numberpos");	// 0 over, 1 inside, 2 right, 3 left
+					double size = where == 1 ? max(h * 1.5, textHeight * 0.6) : textHeight;
+					double tx = sx - TextWidth(health, size) * 0.5, ty = numberY;
+					if (where == 1) ty = ytop + h * 0.5 - size * 0.5;
+					else if (where >= 2)
+					{
+						tx = where == 2 ? left + w + edge + 6 * base : left - edge - 6 * base - TextWidth(health, size);
+						ty = ytop + h * 0.5 - size * 0.5;
+					}
+					Text(health, tx, ty, size, Picked("lfx_hp_numbercolor"), alpha);
+					if (where == 0) numberY -= textHeight * 0.85;
 				}
 			}
 			if (I("lfx_hp_name"))
 			{
 				String tag = a.GetTag();
-				Text(tag, sx - TextWidth(tag, textHeight) * 0.5, numberY, textHeight, Color(255, 255, 255, 255), alpha);
+				Text(tag, sx - TextWidth(tag, textHeight) * 0.5, numberY, textHeight, Picked("lfx_hp_namecolor"), alpha);
 			}
 		}
 	}
@@ -636,6 +686,45 @@ class LauncherHudHandler : StaticEventHandler
 			DTA_TopLeft, true, DTA_Alpha, alpha);
 	}
 
+	// what lies behind one line of the feed
+	private ui void Panel(double x, double y, double w, double h, double base, bool onRight, bool mine, Color accent, double alpha)
+	{
+		int style = I("lfx_kf_style");	// 0 soft fade, 1 card, 2 glass, 3 slanted, 4 box, 5 nothing
+		double back = alpha * F("lfx_kf_backalpha");
+		Color base1 = Picked("lfx_kf_backcolor");
+		double radius = style == 3 || style == 4 ? 0 : F("lfx_kf_corner") * h * 0.5;
+		double slant = style == 3 ? h * 0.5 : 0;
+		double glow = F("lfx_kf_glow");
+		if (glow > 0 && style != 5)
+		{
+			for (int k = 3; k >= 1; k--)
+				Shape(x - k * 2 * base, y - k * 2 * base, w + k * 4 * base, h + k * 4 * base, radius + k * 2 * base, slant, accent,
+					alpha * glow * 0.09 * (4 - k), 2 * base);
+		}
+		if (style != 5)
+		{
+			// solid towards the screen edge the feed hangs on
+			Shape(x, y, w, h, radius, slant, base1, back, 0, style == 0 ? (onRight ? 1 : -1) : 0);
+			if (mine && F("lfx_kf_tint") > 0)
+				Shape(x, y, w, h, radius, slant, accent, alpha * F("lfx_kf_tint"), 0, onRight ? 1 : -1);
+			if (style == 2)
+			{
+				Shape(x, y, w, h * 0.46, radius, slant, Color(255, 255, 255, 255), back * 0.16);
+				Shape(x, y, w, h, radius, slant, Color(255, 255, 255, 255), back * 0.3, max(1.0, base));
+			}
+		}
+		double border = F("lfx_kf_border") * base;
+		if (border >= 0.5) Shape(x, y, w, h, radius, slant, Picked("lfx_kf_bordercolor"), alpha, max(1.0, border));
+		double strip = F("lfx_kf_strip") * base;
+		int side = I("lfx_kf_stripside");	// 0 outer end, 1 inner end, 2 under, 3 over
+		if (strip >= 0.5)
+		{
+			bool right = side == 0 ? onRight : !onRight;
+			if (side < 2) Shape(right ? x + w - strip - 2 * base : x + 2 * base, y + h * 0.18, strip, h * 0.64, strip * 0.5, slant * 0.64, accent, alpha);
+			else Shape(x + radius, side == 2 ? y + h - strip : y, w - radius * 2, strip, strip * 0.5, 0, accent, alpha, 0, onRight ? 1 : -1);
+		}
+	}
+
 	private ui void DrawFeed(double frac)
 	{
 		if (kills.Size() == 0) return;
@@ -651,7 +740,7 @@ class LauncherHudHandler : StaticEventHandler
 		double margin = F("lfx_kf_margin") * Screen.GetHeight() / 1080.0;
 		double offset = F("lfx_kf_offy") * Screen.GetHeight() / 1080.0;
 
-		double rowHeight = (sprites ? 66 : 46) * base;
+		double rowHeight = (sprites ? 66 : 46) * base * F("lfx_kf_height");
 		double textHeight = 34 * base * F("lfx_kf_textsize");
 		double seconds = (level.maptime + frac) / 35.0;
 		double hue = seconds * F("lfx_kf_rgbspeed");
@@ -669,7 +758,7 @@ class LauncherHudHandler : StaticEventHandler
 			String tool = gun && kill.weapon.Length() > 0 ? String.Format("[%s]", kill.weapon) : "";
 			String more = kill.streak > 1 && I("lfx_kf_streak") ? String.Format("x%d", kill.streak) : "";
 
-			double gap = 10 * base;
+			double gap = 10 * base * F("lfx_kf_pad");
 			double picture = sprites ? (rowHeight - 6 * base) * F("lfx_kf_picsize") : 0;
 			double iconSize = icon ? 36 * base * F("lfx_kf_skullsize") : 0;
 			if (I("lfx_kf_names") == 0) { left = kill.killer.Length() > 0 && !sprites ? left : ""; right = sprites && kill.victimCount > 0 ? "" : right; }
@@ -716,18 +805,7 @@ class LauncherHudHandler : StaticEventHandler
 			bool rainbow = I("lfx_kf_rgb") != 0;
 			if (rainbow) accent = Rainbow(hue + i * 0.13);
 
-			int background = I("lfx_kf_back");
-			if (background > 0)
-			{
-				Box(x, y, width, rowHeight, Picked("lfx_kf_backcolor"), alpha * F("lfx_kf_backalpha"));
-				double strip = 6 * base;
-				if (background == 2) Box(onRight ? x + width - strip : x, y, strip, rowHeight, accent, alpha);
-				else if (background == 3)
-				{
-					Box(x, y, width, 3 * base, accent, alpha);
-					Box(x, y + rowHeight - 3 * base, width, 3 * base, accent, alpha);
-				}
-			}
+			Panel(x, y, width, rowHeight, base, onRight, kill.byPlayer, accent, alpha);
 
 			double step = seconds * F("lfx_kf_walk");
 			double textY = y + (rowHeight - textHeight) * 0.5;
@@ -745,7 +823,7 @@ class LauncherHudHandler : StaticEventHandler
 			}
 			if (tool.Length() > 0)
 			{
-				Text(tool, at, textY + textHeight * 0.14, textHeight * 0.75, Color(255, 190, 190, 190), alpha);
+				Text(tool, at, textY + textHeight * 0.14, textHeight * 0.75, Picked("lfx_kf_toolcolor"), alpha);
 				at += TextWidth(tool, textHeight * 0.75) + gap;
 			}
 			if (icon && skull.IsValid())
@@ -763,7 +841,7 @@ class LauncherHudHandler : StaticEventHandler
 				Picture(kill, false, at + picture * 0.5, bottom, picture, alpha, step);
 				at += picture + gap;
 			}
-			if (more.Length() > 0) Text(more, at, textY, textHeight, Color(255, 255, 208, 48), alpha, rainbow ? hue : -1);
+			if (more.Length() > 0) Text(more, at, textY, textHeight, Picked("lfx_kf_streakcolor"), alpha, rainbow ? hue : -1);
 		}
 	}
 }
