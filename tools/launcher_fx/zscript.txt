@@ -72,8 +72,11 @@ class LauncherEffectsHandler : StaticEventHandler
 		if (!gun || automapactive || gun.MagSize() <= 0) return;
 		String left = String.Format("%d / %d", max(0, gun.MagSize() - gun.spent), gun.MagSize());
 		double scale = max(1.0, Screen.GetHeight() / 270.0);
-		Screen.DrawText(BigFont, Font.CR_GOLD, Screen.GetWidth() * 0.72, Screen.GetHeight() * 0.72, left,
-			DTA_ScaleX, scale, DTA_ScaleY, scale);
+		// where the ammo count normally is: the bottom right corner of the view
+		int x, y, w, h;
+		[x, y, w, h] = Screen.GetViewWindow();
+		Screen.DrawText(BigFont, Font.CR_GOLD, x + w - (BigFont.StringWidth(left) + 10) * scale,
+			y + h - (BigFont.GetHeight() + 6) * scale, left, DTA_ScaleX, scale, DTA_ScaleY, scale);
 	}
 
 	// ui side: the pieces are drawn around the middle of the view
