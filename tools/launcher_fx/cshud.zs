@@ -42,9 +42,98 @@ class LauncherCSHud : StaticEventHandler
 		}
 	}
 
+	// ---------------- kill stars ----------------
+
+	int stars, bornAt, chain;
+
+	private int Setting(Name n) { let c = CVar.FindCVar(n); return c ? c.GetInt() : 0; }
+
+	override void WorldLoaded(WorldEvent e)
+	{
+		if (!e.IsSaveGame && !e.IsReopen && !Setting('lfx_star_keep')) stars = 0;
+		bornAt = -1000;
+		chain = 0;
+	}
+
+	override void WorldThingDied(WorldEvent e)
+	{
+		Actor dead = e.Thing;
+		if (!dead || !dead.bIsMonster || dead.bFriendly || !Setting('lfx_star')) return;
+		Actor source = e.DamageSource ? e.DamageSource : dead.target;
+		let p = players[consoleplayer];
+		if (!source || source != p.mo) return;
+
+		let window = CVar.FindCVar('lfx_star_chain');
+		chain = chain > 0 && level.maptime - bornAt <= window.GetFloat() * 35 ? min(chain + 1, 5) : 1;
+		stars++;
+		bornAt = level.maptime;
+		let volume = CVar.FindCVar('lfx_star_volume').GetFloat();
+		if (volume > 0) p.mo.A_StartSound(String.Format("lfx/kill%d", chain), CHAN_AUTO, CHANF_UI | CHANF_LOCAL | CHANF_NOPAUSE, volume, ATTN_NONE);
+	}
+
+	private ui void Star(int frame, double cx, double cy, double size, double alpha)
+	{
+		let tex = TexMan.CheckForTexture(String.Format("graphics/lfx/star%d.png", frame), TexMan.Type_Any);
+		if (!tex.IsValid()) return;
+		Screen.DrawTexture(tex, false, cx - size * 0.5, cy - size * 0.5, DTA_DestWidthF, size, DTA_DestHeightF, size,
+			DTA_TopLeft, true, DTA_Alpha, alpha);
+	}
+
+	private ui void DrawStars(double frac)
+	{
+		if (!I('lfx_star') || stars <= 0) return;
+		double h = Screen.GetHeight() / 16.0 * clamp(F('lfx_cs_size'), 0.5, 2.5);
+		double margin = F('lfx_cs_margin') * Screen.GetHeight() / 720.0;
+		int vx, vy, vw, vh;
+		[vx, vy, vw, vh] = Screen.GetViewWindow();
+		double y = vy + vh - margin - h * (I('lfx_cs_bars') ? 1.3 : 1.0);
+		double left = vx + margin;
+		// just past the armour number
+		double block = h * 0.9 + 3 * h * 0.7;
+		double x = left + block * 2 + h * 1.1 + F('lfx_star_x') * Screen.GetHeight() / 720.0;
+		double cy = y + h * 0.55 - F('lfx_star_y') * Screen.GetHeight() / 720.0;
+		double size = h * 2.0 * clamp(F('lfx_star_size'), 0.4, 3.0);
+		double step = size * 0.62;
+
+		int most = clamp(I('lfx_star_row'), 1, 15);
+		bool row = stars <= most;
+		int shown = row ? stars : 1;
+
+		// the newest one comes out large and settles, running through its six pictures
+		double age = level.maptime + frac - bornAt;
+		double span = max(0.1, F('lfx_star_anim')) * 35.0;
+		double t = clamp(age / span, 0.0, 1.0);
+
+		for (int i = 0; i < shown; i++)
+		{
+			bool fresh = i == shown - 1 && t < 1.0;
+			double cx = x + size * 0.3 + i * step;
+			if (!fresh) Star(6, cx, cy, size, 0.95);
+			else
+			{
+				double pop = t < 0.35 ? 0.3 + (t / 0.35) * 1.5 : 1.8 - (t - 0.35) / 0.65 * 0.8;
+				Star(1 + min(5, int(t * 6)), cx, cy, size * pop, min(1.0, 0.4 + t * 3));
+			}
+		}
+		if (!row)
+		{
+			Color col = I('lfx_cs_color') | 0xff000000;
+			double nx = x + size * 0.72;
+			// a small cross, then how many
+			for (int k = -3; k <= 3; k++)
+			{
+				Bar(col, 0.9, nx + h * 0.2 + k * h * 0.045, cy + k * h * 0.045, h * 0.1, h * 0.1);
+				Bar(col, 0.9, nx + h * 0.2 - k * h * 0.045, cy + k * h * 0.045, h * 0.1, h * 0.1);
+			}
+			Number(stars, nx + h * 0.55, cy - h * 0.5, h, col, 0.95);
+		}
+	}
+
 	override void RenderOverlay(RenderEvent e)
 	{
-		if (!I('lfx_cshud') || automapactive || gamestate != GS_LEVEL) return;
+		if (automapactive || gamestate != GS_LEVEL) return;
+		DrawStars(e.FracTic);
+		if (!I('lfx_cshud')) return;
 		let p = players[consoleplayer];
 		let mo = p.mo;
 		if (!mo) return;

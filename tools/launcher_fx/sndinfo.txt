@@ -1,0 +1,5 @@
+lfx/kill1 "sounds/kill1.wav"
+lfx/kill2 "sounds/kill2.wav"
+lfx/kill3 "sounds/kill3.wav"
+lfx/kill4 "sounds/kill4.wav"
+lfx/kill5 "sounds/kill5.wav"

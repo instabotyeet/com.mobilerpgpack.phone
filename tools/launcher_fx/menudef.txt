@@ -126,6 +126,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Enemy outline...", "LauncherOutlineMenu"
 	Submenu "Item outline...", "LauncherItemOutlineMenu"
 	Submenu "Old CS style HUD...", "LauncherCSHudMenu"
+	Submenu "Kill stars...", "LauncherStarMenu"
 	Submenu "CS gun tracers...", "LauncherTracerMenu"
 	Submenu "See enemies in the dark...", "LauncherDarkMenu"
 	Submenu "Auto neon glow...", "LauncherNeonMenu"
@@ -651,4 +652,18 @@ OptionMenu "LauncherTracerMenu"
 	Slider "Gap between dots", "lfx_tr_gap", 4.0, 64.0, 2.0, 0
 	Slider "Stays for (tics)", "lfx_tr_life", 1, 20, 1, 0
 	Slider "Starts this far away", "lfx_tr_start", 16.0, 256.0, 8.0, 0
+}
+
+OptionMenu "LauncherStarMenu"
+{
+	Title "Kill stars"
+	Option "Kill stars", "lfx_star", "OnOff"
+	Slider "Size", "lfx_star_size", 0.4, 3.0, 0.1, 1
+	Slider "Move left or right", "lfx_star_x", -600, 900, 20, 0
+	Slider "Move up", "lfx_star_y", -100, 600, 10, 0
+	Slider "Stars in a row, then a number", "lfx_star_row", 1, 15, 1, 0
+	Slider "Pop out time (seconds)", "lfx_star_anim", 0.2, 1.5, 0.05, 2
+	Slider "Sound volume", "lfx_star_volume", 0.0, 1.0, 0.05, 2
+	Slider "Sound chain time (seconds)", "lfx_star_chain", 1.0, 10.0, 0.5, 1
+	Option "Keep stars on the next level", "lfx_star_keep", "OnOff"
 }
