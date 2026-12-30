@@ -72,6 +72,7 @@ class LauncherCSGun : Weapon
 	action void A_CSFlash()
 	{
 		if (!CVar.FindCVar("lfx_mf").GetBool()) return;
+		if (!CVar.FindCVar("lfx_cam").GetBool()) return;	// first person: the engine draws it on the gun
 		Vector3 at; bool have, silent;
 		[at, have, silent] = CSMuzzle();
 		if (!have || silent) return;
@@ -291,6 +292,7 @@ class LauncherCSPuff : BulletPuff
 		double length = way.Length();
 		if (length < 1) return;
 		way /= length;
+		if (!CVar.FindCVar("lfx_cam").GetBool()) return;	// first person: the engine draws it
 		int col = CVar.FindCVar("lfx_tr_color").GetInt();
 		double size = CVar.FindCVar("lfx_tr_size").GetFloat();
 		double alpha = CVar.FindCVar("lfx_tr_alpha").GetFloat();

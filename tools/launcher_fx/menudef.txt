@@ -687,6 +687,12 @@ OptionMenu "LauncherTracerMenu"
 	Slider "Gap between dots", "lfx_tr_gap", 4.0, 64.0, 2.0, 0
 	Slider "Stays for (tics)", "lfx_tr_life", 1, 20, 1, 0
 	Slider "Starts this far away", "lfx_tr_start", 16.0, 256.0, 8.0, 0
+	Option "Style", "lfx_tr_style", "LauncherTrStyle"
+	ColorPicker "Head colour", "lfx_tr_color2"
+	Slider "Length", "lfx_tr_length", 40, 600, 20, 0
+	Slider "Speed", "lfx_tr_speed", 60, 600, 20, 0
+	Slider "Glow", "lfx_tr_glow", 0.0, 1.0, 0.05, 2
+	Slider "Every how many shots", "lfx_tr_every", 1, 5, 1, 0
 }
 
 OptionMenu "LauncherStarMenu"
@@ -789,6 +795,15 @@ OptionMenu "LauncherMuzzleMenu"
 	Slider "Size", "lfx_mf_size", 2.0, 40.0, 1.0, 0
 	Slider "Opacity", "lfx_mf_alpha", 0.1, 1.0, 0.05, 2
 	Slider "Stays for (tics)", "lfx_mf_life", 1, 8, 1, 0
+	Option "Style", "lfx_mf_style", "LauncherMfStyle"
+	ColorPicker "Centre colour", "lfx_mf_color2"
+	Slider "Glow round it", "lfx_mf_glow", 0.0, 1.5, 0.05, 2
+	Slider "Changes size each shot", "lfx_mf_random", 0.0, 1.0, 0.05, 2
+	Slider "Star points", "lfx_mf_spikes", 3, 12, 1, 0
+	StaticText "Move it on the gun", 1
+	Slider "Forward / back", "lfx_mf_forward", -10.0, 10.0, 0.5, 1
+	Slider "Left / right", "lfx_mf_right", -10.0, 10.0, 0.5, 1
+	Slider "Down / up", "lfx_mf_up", -10.0, 10.0, 0.5, 1
 }
 
 OptionValue "LauncherKfStyle"
@@ -815,4 +830,18 @@ OptionValue "LauncherHpNumberPos"
 	1, "Inside"
 	2, "Right"
 	3, "Left"
+}
+
+OptionValue "LauncherMfStyle"
+{
+	0, "Picture"
+	1, "Star"
+	2, "Round burst"
+}
+
+OptionValue "LauncherTrStyle"
+{
+	0, "Flying streak"
+	1, "Beam"
+	2, "Dots"
 }

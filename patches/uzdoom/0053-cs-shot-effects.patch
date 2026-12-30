@@ -1,0 +1,238 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index 3513a6d..7e260c6 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -38,6 +38,7 @@
+ #include "palettecontainer.h"
+ #include "hw_bonebuffer.h"
+ #include "hw_material.h"
++#include "flatvertices.h"
+ #include "rendering/hwrenderer/hw_models.h"
+ 
+ 
+@@ -1884,6 +1885,200 @@ static void Neon(FHWModelRenderer* renderer, FCSModel* model, const TArray<VSMat
+ 	state.SetDepthMask(true);
+ }
+ 
++// Muzzle flash and tracers of the gun on screen. They are drawn with the model, from the
++// muzzle it has in this very frame, so they stay on the gun however you turn.
++static float FxNum(const char* name, float fallback)
++{
++	FBaseCVar* c = FindCVar(name, nullptr);
++	return c ? c->GetGenericRep(CVAR_Float).Float : fallback;
++}
++static PalEntry FxColor(const char* name, uint32_t fallback)
++{
++	FBaseCVar* c = FindCVar(name, nullptr);
++	return PalEntry(c ? (uint32_t)c->GetGenericRep(CVAR_Int).Int : fallback);
++}
++
++// corners in map axes (x, height, y)
++static void FxDraw(FRenderState& state, const FVector3* at, const float (*uv)[2], int count, PalEntry c, float alpha)
++{
++	if (alpha <= 0.004f) return;
++	screen->mVertexData->Map();
++	auto verts = screen->mVertexData->AllocVertices(count);
++	for (int i = 0; i < count; i++) verts.first[i].Set(at[i].X, at[i].Y, at[i].Z, uv ? uv[i][0] : 0.f, uv ? uv[i][1] : 0.f);
++	screen->mVertexData->Unmap();
++	state.SetColor(c.r / 255.f, c.g / 255.f, c.b / 255.f, min(alpha, 1.f));
++	state.Draw(DT_TriangleFan, verts.second, count);
++}
++
++static unsigned FxHash(unsigned n) { n ^= n << 13; n *= 0x9e3779b1u; return n ^ (n >> 16); }
++static float FxRand(unsigned n) { return (FxHash(n) & 1023) / 1023.f; }
++
++struct FxShot { double time = -1e9; unsigned number = 0; };
++static FxShot FxShots[4];
++static unsigned FxCount = 0;
++
++static void ShotEffects(FHWModelRenderer* renderer, VSMatrix view, const float* muzzle, float scale, double t, const FCSModel* model, AActor* mo)
++{
++	const int kind = KindOf(model);
++	if (kind < 1 || kind > 6) return;
++	if (LastShot[consoleplayer] != FxShots[FxCount % 4].time && t - LastShot[consoleplayer] < 4)
++		FxShots[++FxCount % 4] = { LastShot[consoleplayer], FxCount };
++
++	auto world = [&](float x, float y, float z)
++	{
++		float in[4] = { x, y, z, 1 }, out[4];
++		view.multMatrixPoint(in, out);
++		return FVector3(out[0], out[1], out[2]);
++	};
++	const FVector3 eye = world(0, 0, 0);
++	const FVector3 right = world(1, 0, 0) - eye, up = world(0, 1, 0) - eye;
++
++	FRenderState& state = renderer->State();
++	state.SetVertexBuffer(screen->mVertexData);
++	state.SetRenderStyle(STYLE_Add);
++	state.SetObjectColor(0xffffffff);
++	state.SetAddColor(0);
++	state.EnableFog(false);
++	state.SetNoSoftLightLevel();
++	state.SetLightIndex(-1);
++	state.SetBoneIndexBase(-1);
++	state.AlphaFunc(Alpha_GEqual, 0.f);
++	state.SetDepthMask(false);
++	state.EnableTexture(false);
++
++	// tracers: from the muzzle to the middle of the view
++	if (FxNum("lfx_tr", 1) > 0)
++	{
++		const int style = int(FxNum("lfx_tr_style", 0)), every = max(1, int(FxNum("lfx_tr_every", 1)));
++		const PalEntry col = FxColor("lfx_tr_color", 0xffd060), tip = FxColor("lfx_tr_color2", 0xffffff);
++		const float width = FxNum("lfx_tr_size", 2.5f) * 0.3f, alpha = FxNum("lfx_tr_alpha", 0.9f);
++		const float length = FxNum("lfx_tr_length", 180.f), speed = FxNum("lfx_tr_speed", 220.f), halo = FxNum("lfx_tr_glow", 0.4f);
++		const float life = max(1.f, FxNum("lfx_tr_life", 4.f)), gap = max(8.f, FxNum("lfx_tr_gap", 10.f) * 4);
++		const float reach = 1600.f;
++		state.SetDepthFunc(DF_LEqual);
++		const FVector3 from = world(muzzle[0], muzzle[1], muzzle[2]);
++		for (auto& shot : FxShots)
++		{
++			const float age = float(t - shot.time);
++			if (age < 0 || age > 35 || shot.number % every) continue;
++			const int pellets = kind == 6 ? 6 : 1;
++			for (int p = 0; p < pellets; p++)
++			{
++				const unsigned seed = shot.number * 31 + p * 7;
++				const float scatter = kind == 6 ? 110.f : kind == 4 ? 0.f : 30.f;
++				const FVector3 to = world((FxRand(seed) - 0.5f) * scatter, (FxRand(seed + 1) - 0.5f) * scatter, -reach);
++				FVector3 way = to - from;
++				const float total = float(way.Length());
++				if (total < 1) continue;
++				way /= total;
++				FVector3 across = way ^ (from - eye);
++				if (across.LengthSquared() < 1e-6f) across = right;
++				across.MakeUnit();
++				// a piece of the line from a to b
++				auto piece = [&](float a, float b, float wide, PalEntry c, float strength)
++				{
++					if (b <= a) return;
++					const float wa = wide * min(1.f, 0.35f + a / 200.f), wb = wide * min(1.f, 0.35f + b / 200.f);
++					const FVector3 pa = from + way * a, pb = from + way * b;
++					const FVector3 q[4] = { pa - across * wa, pa + across * wa, pb + across * wb, pb - across * wb };
++					FxDraw(state, q, nullptr, 4, c, strength);
++				};
++				if (style == 1)		// a whole beam that fades
++				{
++					const float left = alpha * max(0.f, 1.f - age / life);
++					piece(0, total, width * 3, col, left * halo);
++					piece(0, total, width, col, left);
++					piece(0, total, width * 0.4f, tip, left);
++				}
++				else if (style == 2)	// dots flying out
++				{
++					const float head = age * speed + length;
++					for (float d = max(0.f, head - length); d < min(head, total); d += gap)
++					{
++						const float fade = 1.f - (head - d) / length;
++						piece(d, d + gap * 0.3f, width * 1.6f, col, alpha * max(0.15f, fade));
++					}
++				}
++				else		// a streak with a bright head and a fading tail
++				{
++					const float head = age * speed + length * 0.6f, tail = head - length;
++					for (int k = 0; k < 6; k++)
++					{
++						const float a = max(0.f, tail + length * k / 6), b = min(total, tail + length * (k + 1) / 6);
++						const float strength = alpha * (k + 1) / 6.f;
++						piece(a, b, width * 2.8f, col, strength * halo * 0.6f);
++						piece(a, b, width, k >= 5 ? tip : col, strength);
++					}
++				}
++			}
++		}
++	}
++
++	// the flash: only just after a shot, over the gun
++	const float age = float(t - LastShot[consoleplayer]);
++	bool silent = false;
++	if (csmodel_silencer) { FString n = BaseName(model->mFileName); silent = n.IndexOf("m4a1") >= 0 || n.IndexOf("usp") >= 0; }
++	const float life = max(1.f, FxNum("lfx_mf_life", 2.f));
++	if (!silent && FxNum("lfx_mf", 1) > 0 && age >= 0 && age < life)
++	{
++		const int style = int(FxNum("lfx_mf_style", 0));
++		const unsigned seed = FxShots[FxCount % 4].number * 97;
++		const float size = FxNum("lfx_mf_size", 12.f) * 0.3f * scale * (1.f + (FxRand(seed) - 0.5f) * FxNum("lfx_mf_random", 0.3f));
++		const float alpha = FxNum("lfx_mf_alpha", 0.9f) * (1.f - age / life * 0.5f);
++		const PalEntry col = FxColor("lfx_mf_color", 0xffc040), core = FxColor("lfx_mf_color2", 0xffffff);
++		const float spin = FxRand(seed + 3) * float(M_PI * 2);
++		const FVector3 mid = world(muzzle[0] + FxNum("lfx_mf_right", 0) * scale, muzzle[1] + FxNum("lfx_mf_up", 0) * scale,
++			muzzle[2] - FxNum("lfx_mf_forward", 0) * scale);
++		auto ring = [&](float angle, float r) { return mid + right * (cosf(angle) * r) + up * (sinf(angle) * r); };
++		auto disc = [&](float r, PalEntry c, float strength)
++		{
++			FVector3 q[12];
++			for (int k = 0; k < 12; k++) q[k] = ring(float(k * M_PI / 6), r);
++			FxDraw(state, q, nullptr, 12, c, strength);
++		};
++		state.SetDepthFunc(DF_Always);
++		const float halo = FxNum("lfx_mf_glow", 0.5f);
++		for (int k = 3; k >= 1; k--) disc(size * (0.35f + 0.3f * k), col, alpha * halo * 0.12f);
++		if (style == 1)		// a star with sharp points
++		{
++			const int spikes = clamp(int(FxNum("lfx_mf_spikes", 5)), 3, 12);
++			for (int k = 0; k < spikes; k++)
++			{
++				const float a = spin + float(k * M_PI * 2 / spikes), far = size * (0.8f + 0.7f * FxRand(seed + k + 9));
++				const FVector3 q[4] = { mid, ring(a - 0.3f, size * 0.3f), ring(a, far), ring(a + 0.3f, size * 0.3f) };
++				FxDraw(state, q, nullptr, 4, col, alpha);
++			}
++			disc(size * 0.28f, core, alpha);
++		}
++		else if (style == 2)	// a round burst
++		{
++			disc(size * 0.6f, col, alpha * 0.8f);
++			disc(size * 0.3f, core, alpha);
++		}
++		else
++		{
++			const FTextureID id = TexMan.CheckForTexture("graphics/lfx/muzzle.png", ETextureType::Any);
++			FGameTexture* tex = id.isValid() ? TexMan.GetGameTexture(id) : nullptr;
++			if (tex)
++			{
++				state.EnableTexture(true);
++				state.SetMaterial(tex, UF_Texture, 0, CLAMP_XY, NO_TRANSLATION, -1, mo->GetClass());
++				const FVector3 q[4] = { ring(spin + 0.785f, size * 1.4f), ring(spin + 2.356f, size * 1.4f), ring(spin + 3.927f, size * 1.4f), ring(spin + 5.498f, size * 1.4f) };
++				static const float uv[4][2] = { { 1, 0 }, { 0, 0 }, { 0, 1 }, { 1, 1 } };
++				FxDraw(state, q, uv, 4, col, alpha);
++				state.EnableTexture(false);
++				disc(size * 0.18f, core, alpha * 0.8f);
++			}
++		}
++	}
++
++	state.EnableTexture(true);
++	state.SetDepthFunc(DF_Less);
++	state.SetDepthMask(true);
++	state.SetRenderStyle(mo->RenderStyle);
++	state.SetColor(1.f, 1.f, 1.f, 1.f);
++}
++
+ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfrac)
+ {
+ 	player_t* player = &players[consoleplayer];
+@@ -1912,6 +2107,8 @@ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfr
+ 	W.model->Pose(base, W.seq, FrameOf(W.model, W.seq, W.atFirst ? 0 : t - W.start, W.idle && !W.hold), -1, 0, bones, &pose);
+ 
+ 	VSMatrix view = renderer->GetViewToWorldMatrix();
++	float tip[3] = {};
++	bool haveTip = false;
+ 	{
+ 		// the muzzle: the model's first attachment, else the point reaching furthest ahead
+ 		float best[3] = {};
+@@ -1939,12 +2136,15 @@ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfr
+ 			float in[4] = { best[0], best[1], best[2], 1 }, out[4];
+ 			view.multMatrixPoint(in, out);
+ 			SetMuzzle(FVector3(float(out[0]), float(out[1]), float(out[2])), player->mo, ticfrac);
++			memcpy(tip, best, sizeof(tip));
++			haveTip = true;
+ 		}
+ 	}
+ 	renderer->BeginDrawHUDModel(player->mo->RenderStyle, view, false, 0);
+ 	if (csmodel_neon) Neon(renderer, W.model, bones, player->mo, t);
+ 	W.model->Draw(renderer, bones, player->mo);
+ 	renderer->EndDrawHUDModel(player->mo->RenderStyle, 0);
++	if (haveTip) ShotEffects(renderer, view, tip, scale, t, W.model, player->mo);
+ }
+ 
+ void CSModels_DrawPlayer(FHWModelRenderer* renderer, float x, float y, float z, AActor* actor, double ticfrac)
