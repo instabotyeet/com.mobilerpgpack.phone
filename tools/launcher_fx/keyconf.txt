@@ -1,0 +1,4 @@
+defaultbind h "toggle lfx_wallhack"
+defaultbind j "toggle lfx_cam"
+defaultbind k "toggle lfx_bodycam"
+defaultbind l "toggle lfx_cshud"

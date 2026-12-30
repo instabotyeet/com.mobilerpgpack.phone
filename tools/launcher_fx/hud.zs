@@ -313,6 +313,71 @@ class LauncherHudHandler : StaticEventHandler
 		if (I("lfx_st")) DrawStats(e.FracTic);
 	}
 
+	// The CS HUD's bar digits, plus the letters the stats need, on a 4 x 6 grid.
+	// Every stroke is four digits: from x y to x y.
+	private static clearscope String CsStrokes(int code)
+	{
+		switch (code)
+		{
+		case 48: return "0040 4046 4606 0600";
+		case 49: return "4046";
+		case 50: return "0040 4043 4303 0306 0646";
+		case 51: return "0040 4046 4606 0343";
+		case 52: return "0003 0343 4046";
+		case 53: return "4000 0003 0343 4346 4606";
+		case 54: return "4000 0006 0646 4643 4303";
+		case 55: return "0040 4046";
+		case 56: return "0040 4046 4606 0600 0343";
+		case 57: return "4303 0300 0040 4046 4606";
+		case 67: return "4000 0006 0646";
+		case 69: return "4000 0006 0646 0333";
+		case 73: return "0040 2026 0646";
+		case 75: return "0006 0340 0346";
+		case 76: return "0006 0646";
+		case 77: return "0600 0023 2340 4046";
+		case 82: return "0600 0040 4043 4303 1346";
+		case 83: return "4000 0003 0343 4346 4606";
+		case 84: return "0040 2026";
+		case 47: return "4006";
+		case 58: return "2122 2425";
+		}
+		return "";
+	}
+
+	private static clearscope double CsWidth(String text, double height)
+	{
+		return text.Length() * height * 0.62;
+	}
+
+	private static ui void CsText(String text, double x, double y, double height, Color shade, double alpha, double hue = -1)
+	{
+		double unit = height * 0.12, t = max(2.0, height * 0.12);
+		for (uint n = 0; n < text.Length(); n++)
+		{
+			String strokes = CsStrokes(text.ByteAt(n));
+			Color col = hue < 0 ? shade : Rainbow(hue + n * 0.07);
+			double left = x + n * height * 0.62, top = y + height * 0.12;
+			for (int pass = 0; pass < 2; pass++)
+			{
+				double off = pass ? 0 : max(1.0, height * 0.06);
+				for (uint s = 0; s + 4 <= strokes.Length(); s += 5)
+				{
+					double ax = strokes.ByteAt(s) - 48, ay = strokes.ByteAt(s + 1) - 48;
+					double bx = strokes.ByteAt(s + 2) - 48, by = strokes.ByteAt(s + 3) - 48;
+					int steps = (ax == bx || ay == by) ? 1 : 8;
+					for (int k = 0; k < steps; k++)
+					{
+						double px = ax + (bx - ax) * k / double(steps), py = ay + (by - ay) * k / double(steps);
+						double wide = steps == 1 ? abs(bx - ax) * unit : 0, tall = steps == 1 ? abs(by - ay) * unit : 0;
+						double qx = steps == 1 ? min(ax, bx) : px, qy = steps == 1 ? min(ay, by) : py;
+						Box(left + qx * unit + off, top + qy * unit + off, wide + t, tall + t,
+							pass ? col : Color(255, 0, 0, 0), pass ? alpha : alpha * 0.6);
+					}
+				}
+			}
+		}
+	}
+
 	private ui void DrawStats(double frac)
 	{
 		double base = Screen.GetHeight() / 1080.0;
@@ -356,11 +421,12 @@ class LauncherHudHandler : StaticEventHandler
 		}
 		if (rows == 0) return;
 
+		bool cs = I("lfx_st_csfont");
 		double labelWidth = 0, valueWidth = 0;
 		for (int i = 0; i < rows; i++)
 		{
-			labelWidth = max(labelWidth, TextWidth(names[i], height));
-			valueWidth = max(valueWidth, TextWidth(values[i], height));
+			labelWidth = max(labelWidth, cs ? CsWidth(names[i], height) : TextWidth(names[i], height));
+			valueWidth = max(valueWidth, cs ? CsWidth(values[i], height) : TextWidth(values[i], height));
 		}
 		double step = height * 1.15;
 		double width = labelWidth + valueWidth + pad * 4;
@@ -393,11 +459,13 @@ class LauncherHudHandler : StaticEventHandler
 				Box(x, line, width, height, flash, opacity * 0.35 * fresh);
 			}
 
-			Text(names[i], x + pad, line, height, label, opacity, hue);
+			if (cs) CsText(names[i], x + pad, line, height, label, opacity, hue);
+			else Text(names[i], x + pad, line, height, label, opacity, hue);
 			double size = height * grow;
-			double at = x + width - pad - TextWidth(values[i], size);
+			double at = x + width - pad - (cs ? CsWidth(values[i], size) : TextWidth(values[i], size));
 			if (!onRight) at = x + pad * 3 + labelWidth;
-			Text(values[i], at + shake, line + slide - (size - height) * 0.5, size, value, opacity);
+			if (cs) CsText(values[i], at + shake, line + slide - (size - height) * 0.5, size, value, opacity);
+			else Text(values[i], at + shake, line + slide - (size - height) * 0.5, size, value, opacity);
 		}
 	}
 
@@ -551,7 +619,20 @@ class LauncherHudHandler : StaticEventHandler
 		double scale = room / max(first.x, first.y);
 		Vector2 size = TexMan.GetScaledSize(tex);
 		size *= scale;
-		Screen.DrawTexture(tex, false, cx - size.x * 0.5, bottom - size.y, DTA_DestWidthF, size.x, DTA_DestHeightF, size.y,
+		double left = cx - size.x * 0.5, top = bottom - size.y;
+		if (TexMan.GetName(tex).IndexOf("CSPIC") != 0)
+		{
+			// Doom sprites: a light rim and more brightness, or they vanish into the dark row
+			double r = max(1.0, Screen.GetHeight() / 600.0);
+			for (int k = 0; k < 4; k++)
+				Screen.DrawTexture(tex, false, left + (k == 0 ? -r : k == 1 ? r : 0), top + (k == 2 ? -r : k == 3 ? r : 0),
+					DTA_DestWidthF, size.x, DTA_DestHeightF, size.y, DTA_TopLeft, true, DTA_Alpha, alpha, DTA_FillColor, 0xC8C8C8);
+			Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, size.x, DTA_DestHeightF, size.y, DTA_TopLeft, true, DTA_Alpha, alpha);
+			Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, size.x, DTA_DestHeightF, size.y, DTA_TopLeft, true,
+				DTA_Alpha, alpha * 0.7, DTA_LegacyRenderStyle, STYLE_Add);
+			return;
+		}
+		Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, size.x, DTA_DestHeightF, size.y,
 			DTA_TopLeft, true, DTA_Alpha, alpha);
 	}
 

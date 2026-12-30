@@ -394,6 +394,46 @@ val uzDoomAbsoluteTouchControlsLayout: Collection<IScreenControlsView> = listOf(
         showInQuickPanel = true
     ),
     SDL3ImageButton(
+        "toggle_key_1",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.46f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.toggle_key_1,
+        sdlKeyEvent = KeyEvent.KEYCODE_H,
+        showInQuickPanel = true
+    ),
+    SDL3ImageButton(
+        "toggle_key_2",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.52f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.toggle_key_2,
+        sdlKeyEvent = KeyEvent.KEYCODE_J,
+        showInQuickPanel = true
+    ),
+    SDL3ImageButton(
+        "toggle_key_3",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.58f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.toggle_key_3,
+        sdlKeyEvent = KeyEvent.KEYCODE_K,
+        showInQuickPanel = true
+    ),
+    SDL3ImageButton(
+        "toggle_key_4",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.64f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.toggle_key_4,
+        sdlKeyEvent = KeyEvent.KEYCODE_L,
+        showInQuickPanel = true
+    ),
+    SDL3ImageButton(
         "use",
         EngineTypes.UZDoom,
         offsetXPercent = 0.73f,
@@ -882,6 +922,46 @@ val uzDoomOnScreenStickControlsLayout: Collection<IScreenControlsView> = listOf(
         buttonResId = R.drawable.load,
         sdlKeyEvent = KeyEvent.KEYCODE_F9,
         controlsType = ControlsType.OnScreenStick
+    ),
+    SDL3ImageButton(
+        "toggle_key_1",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.46f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.toggle_key_1,
+        sdlKeyEvent = KeyEvent.KEYCODE_H,
+        showInQuickPanel = true
+    ),
+    SDL3ImageButton(
+        "toggle_key_2",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.52f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.toggle_key_2,
+        sdlKeyEvent = KeyEvent.KEYCODE_J,
+        showInQuickPanel = true
+    ),
+    SDL3ImageButton(
+        "toggle_key_3",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.58f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.toggle_key_3,
+        sdlKeyEvent = KeyEvent.KEYCODE_K,
+        showInQuickPanel = true
+    ),
+    SDL3ImageButton(
+        "toggle_key_4",
+        EngineTypes.UZDoom,
+        offsetXPercent = 0.64f,
+        offsetYPercent = 0.15f,
+        sizePercent = 0.05f,
+        buttonResId = R.drawable.toggle_key_4,
+        sdlKeyEvent = KeyEvent.KEYCODE_L,
+        showInQuickPanel = true
     ),
     SDL3ImageButton(
         "use",

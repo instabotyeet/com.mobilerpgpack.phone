@@ -278,6 +278,18 @@ class LauncherEffectsHandler : StaticEventHandler
 
 	private ui void DrawGhost(TextureID tex, double left, double top, double wide, double high, bool flip, double alpha, bool red)
 	{
+		// a Doom sprite is small and dark next to a CS picture: give it the same rim and lift
+		if (!red && TexMan.GetName(tex).IndexOf("CSPIC") != 0)
+		{
+			double r = max(1.5, Screen.GetHeight() / 480.0);
+			for (int k = 0; k < 4; k++)
+				Screen.DrawTexture(tex, false, left + (k == 0 ? -r : k == 1 ? r : 0), top + (k == 2 ? -r : k == 3 ? r : 0),
+					DTA_DestWidthF, wide, DTA_DestHeightF, high, DTA_TopLeft, true, DTA_FlipX, flip, DTA_Alpha, alpha, DTA_FillColor, 0xC8C8C8);
+			Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, wide, DTA_DestHeightF, high, DTA_TopLeft, true, DTA_FlipX, flip);
+			Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, wide, DTA_DestHeightF, high, DTA_TopLeft, true,
+				DTA_FlipX, flip, DTA_Alpha, 0.7, DTA_LegacyRenderStyle, STYLE_Add);
+			return;
+		}
 		if (red)
 		{
 			Screen.DrawTexture(tex, false, left, top, DTA_DestWidthF, wide, DTA_DestHeightF, high, DTA_TopLeft, true,

@@ -104,6 +104,8 @@ OptionMenu "LauncherEffectsMenu"
 {
 	Title "LAUNCHER FEATURES"
 
+	Submenu "Toggle keys...", "LauncherKeysMenu"
+	StaticText " "
 	StaticText "Aim and combat", 1
 	Submenu "HD crosshair...", "LauncherCrosshairMenu"
 	Submenu "Hitmarker...", "LauncherHitmarkerMenu"
@@ -432,6 +434,7 @@ OptionMenu "LauncherStatsMenu"
 {
 	Title "Level stats"
 	Option "Show level stats", "lfx_st", "OnOff"
+	Option "Old CS HUD font", "lfx_st_csfont", "OnOff"
 	Option "Kills", "lfx_st_kills", "OnOff"
 	Option "Items", "lfx_st_items", "OnOff"
 	Option "Secrets", "lfx_st_secrets", "OnOff"
@@ -696,4 +699,25 @@ OptionMenu "LauncherWallBoxMenu"
 	ColorPicker "Ground tint", "r_wallbox_groundtint"
 	Slider "Ground tile size", "r_wallbox_groundscale", 0.25, 6.0, 0.25, 2
 	Slider "Ground depth", "r_wallbox_grounddepth", 2.0, 256.0, 2.0, 0
+}
+
+OptionMenu "LauncherKeysMenu"
+{
+	Title "Toggle keys"
+	StaticText "Pick a line, then press a button on screen", 1
+	StaticText "T1 to T4 start as wallhack, top down, bodycam, CS HUD", 1
+	Control "Wallhack", "toggle lfx_wallhack"
+	Control "Top down / third person", "toggle lfx_cam"
+	Control "Bodycam", "toggle lfx_bodycam"
+	Control "Old CS HUD", "toggle lfx_cshud"
+	Control "HD crosshair", "toggle lfx_xh"
+	Control "Enemy HP bar", "toggle lfx_hp"
+	Control "Killfeed", "toggle lfx_kf"
+	Control "Level stats", "toggle lfx_st"
+	Control "Tracers", "toggle lfx_tr"
+	Control "Muzzle flash", "toggle lfx_mf"
+	Control "Kill stars", "toggle lfx_star"
+	Control "Enemy outline", "toggle r_outline"
+	Control "Thick walls", "toggle r_wallbox"
+	Control "CS models", "toggle csmodel_enable"
 }

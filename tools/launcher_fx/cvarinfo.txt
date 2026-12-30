@@ -103,6 +103,7 @@ server bool lfx_kf_mine = false;
 
 // level stats
 server bool lfx_st = true;
+server bool lfx_st_csfont = true;
 server bool lfx_st_kills = true;
 server bool lfx_st_items = true;
 server bool lfx_st_secrets = true;
