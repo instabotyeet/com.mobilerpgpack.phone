@@ -116,6 +116,7 @@ OptionMenu "LauncherEffectsMenu"
 	StaticText " "
 	StaticText "Camera", 1
 	Submenu "Top-down / third person...", "LauncherTopMenu"
+	Submenu "Thick 3D walls...", "LauncherWallBoxMenu"
 	Submenu "Bodycam / fisheye...", "LauncherBodycamMenu"
 	StaticText " "
 	StaticText "Graphics", 1
@@ -666,4 +667,33 @@ OptionMenu "LauncherStarMenu"
 	Slider "Sound volume", "lfx_star_volume", 0.0, 1.0, 0.05, 2
 	Slider "Sound chain time (seconds)", "lfx_star_chain", 1.0, 10.0, 0.5, 1
 	Option "Keep stars on the next level", "lfx_star_keep", "OnOff"
+}
+
+OptionMenu "LauncherWallBoxMenu"
+{
+	Title "Thick 3D walls"
+	StaticText "Only in top down and third person", 1
+	Option "Thick walls", "r_wallbox", "OnOff"
+	Slider "Thickness", "r_wallbox_width", 4.0, 64.0, 2.0, 0
+	Slider "Side brightness", "r_wallbox_light", 0.3, 2.0, 0.1, 1
+	Slider "Top brightness", "r_wallbox_toplight", 0.2, 3.0, 0.1, 1
+	Slider "Side facing the camera (0 = hidden)", "r_wallbox_near", 0.0, 1.0, 0.05, 2
+	ColorPicker "Wall tint (white = none)", "r_wallbox_tint"
+	TextField "Side texture (empty = own)", "r_wallbox_texture"
+	TextField "Top texture (empty = sides)", "r_wallbox_toptexture"
+	Option "Closed ends at doors", "r_wallbox_ends", "OnOff"
+	Slider "Draw distance", "r_wallbox_range", 500.0, 8000.0, 250.0, 0
+	StaticText " "
+	StaticText "Edge line on top", 1
+	Option "Edge line", "r_wallbox_edge", "OnOff"
+	ColorPicker "Edge colour", "r_wallbox_edgecolor"
+	Slider "Edge width", "r_wallbox_edgewidth", 0.5, 8.0, 0.5, 1
+	StaticText " "
+	StaticText "Ground in the empty space", 1
+	Option "Ground", "r_wallbox_ground", "OnOff"
+	TextField "Ground texture", "r_wallbox_groundtexture"
+	Slider "Ground brightness", "r_wallbox_groundlight", 0.05, 1.0, 0.05, 2
+	ColorPicker "Ground tint", "r_wallbox_groundtint"
+	Slider "Ground tile size", "r_wallbox_groundscale", 0.25, 6.0, 0.25, 2
+	Slider "Ground depth", "r_wallbox_grounddepth", 2.0, 256.0, 2.0, 0
 }
