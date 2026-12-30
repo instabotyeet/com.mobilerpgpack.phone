@@ -175,3 +175,11 @@ server int lfx_star_row = 5;
 server float lfx_star_volume = 0.8;
 server float lfx_star_chain = 4.0;
 server bool lfx_star_keep = false;
+
+server bool lfx_mf = true;
+server color lfx_mf_color = "ff c0 40";
+server float lfx_mf_size = 12.0;
+server float lfx_mf_alpha = 0.9;
+server int lfx_mf_life = 2;
+server bool lfx_cs_rgb = false;
+server float lfx_cs_rgbspeed = 0.5;

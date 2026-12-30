@@ -128,6 +128,8 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Water puddles...", "LauncherPuddleMenu"
 	Submenu "Enemy outline...", "LauncherOutlineMenu"
 	Submenu "Item outline...", "LauncherItemOutlineMenu"
+	Submenu "CS 1.6 models...", "CSModelOptions"
+	Submenu "Muzzle flash...", "LauncherMuzzleMenu"
 	Submenu "Old CS style HUD...", "LauncherCSHudMenu"
 	Submenu "Kill stars...", "LauncherStarMenu"
 	Submenu "Weapon neon outline...", "LauncherNeonGunMenu"
@@ -643,6 +645,8 @@ OptionMenu "LauncherCSHudMenu"
 	Slider "Distance from edge", "lfx_cs_margin", 0, 120, 4, 0
 	ColorPicker "Colour", "lfx_cs_color"
 	ColorPicker "Low or reloading colour", "lfx_cs_red"
+	Option "RGB rainbow", "lfx_cs_rgb", "OnOff"
+	Slider "RGB speed", "lfx_cs_rgbspeed", 0.0, 2.0, 0.05, 2
 	Slider "Health turns red at", "lfx_cs_lowhp", 0, 100, 5, 0
 	Option "Bars", "lfx_cs_bars", "OnOff"
 	Option "Dark background", "lfx_cs_back", "OnOff"
@@ -739,7 +743,6 @@ OptionMenu "LauncherNeonGunMenu"
 	ColorPicker "Colour 1", "csmodel_neon_color"
 	ColorPicker "Colour 2", "csmodel_neon_color2"
 	Slider "Width", "csmodel_neon_width", 0.5, 12.0, 0.5, 1
-	Slider "Outer glow", "csmodel_neon_glow", 0.0, 1.0, 0.05, 2
 	Slider "Animation speed", "csmodel_neon_speed", 0.0, 6.0, 0.25, 2
 	Slider "Pulse", "csmodel_neon_pulse", 0.0, 1.0, 0.05, 2
 	Option "Around the hands too", "csmodel_neon_hands", "OnOff"
@@ -751,4 +754,14 @@ OptionMenu "LauncherCSEnemyMenu"
 	Option "Sound like their gun", "csmodel_enemy_sounds", "OnOff"
 	Option "Stop to reload", "csmodel_enemy_reload", "OnOff"
 	Option "Crouch and jump", "csmodel_enemy_moves", "OnOff"
+}
+
+OptionMenu "LauncherMuzzleMenu"
+{
+	Title "Muzzle flash"
+	Option "Muzzle flash", "lfx_mf", "OnOff"
+	ColorPicker "Colour", "lfx_mf_color"
+	Slider "Size", "lfx_mf_size", 2.0, 40.0, 1.0, 0
+	Slider "Opacity", "lfx_mf_alpha", 0.1, 1.0, 0.05, 2
+	Slider "Stays for (tics)", "lfx_mf_life", 1, 8, 1, 0
 }

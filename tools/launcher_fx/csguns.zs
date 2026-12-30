@@ -296,7 +296,7 @@ class LauncherCSPuff : BulletPuff
 		double alpha = CVar.FindCVar("lfx_tr_alpha").GetFloat();
 		int life = clamp(CVar.FindCVar("lfx_tr_life").GetInt(), 1, 35);
 		double gap = max(4.0, CVar.FindCVar("lfx_tr_gap").GetFloat());
-		double start = CVar.FindCVar("lfx_tr_begin").GetFloat();
+		double start = CVar.FindCVar("lfx_tr_start").GetFloat();
 		// never more than 80 dots a shot, however far it goes
 		gap = max(gap, (length - start) / 80);
 		for (double d = start; d < length; d += gap)

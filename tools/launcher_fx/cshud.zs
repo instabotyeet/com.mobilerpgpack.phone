@@ -5,6 +5,14 @@ class LauncherCSHud : StaticEventHandler
 	private ui double F(Name n) { let c = CVar.FindCVar(n); return c ? c.GetFloat() : 0; }
 	private ui int I(Name n) { let c = CVar.FindCVar(n); return c ? c.GetInt() : 0; }
 
+	// the HUD colour, or a rainbow that turns with time
+	private ui Color Tint(double frac)
+	{
+		if (!I('lfx_cs_rgb')) return I('lfx_cs_color') | 0xff000000;
+		double a = (level.maptime + frac) * F('lfx_cs_rgbspeed') * 360.0 / 35.0;
+		return Color(255, int(127.5 + 127.5 * cos(a)), int(127.5 + 127.5 * cos(a - 120)), int(127.5 + 127.5 * cos(a + 120)));
+	}
+
 	private ui void Bar(Color col, double a, double x, double y, double w, double h)
 	{
 		Screen.Dim(col, a, int(x), int(y), max(1, int(w)), max(1, int(h)));
@@ -117,7 +125,7 @@ class LauncherCSHud : StaticEventHandler
 		}
 		if (!row)
 		{
-			Color col = I('lfx_cs_color') | 0xff000000;
+			Color col = Tint(frac);
 			double nx = x + size * 0.72;
 			// a small cross, then how many
 			for (int k = -3; k <= 3; k++)
@@ -140,7 +148,7 @@ class LauncherCSHud : StaticEventHandler
 
 		double h = Screen.GetHeight() / 16.0 * clamp(F('lfx_cs_size'), 0.5, 2.5);
 		double a = clamp(F('lfx_cs_alpha'), 0.1, 1.0);
-		Color col = I('lfx_cs_color') | 0xff000000;
+		Color col = Tint(e.FracTic);
 		Color red = I('lfx_cs_red') | 0xff000000;
 		double margin = F('lfx_cs_margin') * Screen.GetHeight() / 720.0;
 		bool bars = I('lfx_cs_bars') != 0;
