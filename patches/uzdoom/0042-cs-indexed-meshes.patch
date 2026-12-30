@@ -1,0 +1,101 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index 8508959..157c21c 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -187,6 +187,7 @@ namespace
+ 		TArray<Seq> Seqs;
+ 		TArray<Surface> Surfaces;
+ 		TArray<FModelVertex> Verts;
++		TArray<unsigned int> Indices;	// shared corners are skinned once
+ 		int NumVerts = 0;
+ 		bool GeometryDone = false;
+ 
+@@ -271,11 +272,14 @@ namespace
+ 			if (GetVertexBuffer(renderer->GetType())) return true;
+ 			if (!GeometryDone) { GeometryDone = true; LoadGeometry(); }
+ 			if (!Verts.Size()) return false;
+-			auto vbuf = renderer->CreateVertexBuffer(false, true);
++			auto vbuf = renderer->CreateVertexBuffer(true, true);
+ 			SetVertexBuffer(renderer->GetType(), vbuf);
+ 			FModelVertex* dst = vbuf->LockVertexBuffer(Verts.Size());
+ 			memcpy(dst, Verts.Data(), Verts.Size() * sizeof(FModelVertex));
+ 			vbuf->UnlockVertexBuffer();
++			unsigned int* idx = vbuf->LockIndexBuffer(Indices.Size());
++			memcpy(idx, Indices.Data(), Indices.Size() * sizeof(unsigned int));
++			vbuf->UnlockIndexBuffer();
+ 			return true;
+ 		}
+ 
+@@ -325,9 +329,10 @@ namespace
+ 					if (texnum < 0 || texnum >= numtex || !textures[texnum].tex) continue;
+ 					if (textures[texnum].flags & 0x02) continue;	// chrome
+ 					const Tex& tx = textures[texnum];
+-					int first = Verts.Size();
++					int first = Indices.Size();
++					TMap<uint64_t, unsigned int> seen;
+ 
+-					while (r.Has(cmd, 2) && Verts.Size() < 300000)
++					while (r.Has(cmd, 2) && Indices.Size() < 300000)
+ 					{
+ 						int n = r.I16(cmd);
+ 						cmd += 2;
+@@ -335,10 +340,12 @@ namespace
+ 						bool fan = n < 0;
+ 						n = abs(n);
+ 						if (!r.Has(cmd, n * 8)) break;
+-						TArray<FModelVertex> run;
++						TArray<unsigned int> run;
+ 						for (int i = 0; i < n; i++, cmd += 8)
+ 						{
+ 							int vi = r.I16(cmd), ni = r.I16(cmd + 2);
++							const uint64_t key = (uint64_t)(uint16_t)vi | (uint64_t)(uint16_t)ni << 16 | (uint64_t)(uint16_t)r.I16(cmd + 4) << 32 | (uint64_t)(uint16_t)r.I16(cmd + 6) << 48;
++							if (auto old = seen.CheckKey(key)) { run.Push(*old); continue; }
+ 							FModelVertex v = {};
+ 							if (vi >= 0 && vi < numverts)
+ 								v.Set(r.F32(vertindex + vi * 12), r.F32(vertindex + vi * 12 + 4), r.F32(vertindex + vi * 12 + 8),
+@@ -348,19 +355,22 @@ namespace
+ 							int bone = r.U8(vertinfo + vi);
+ 							v.SetBoneSelector(bone < (int)Bones.Size() ? bone : 0, 0, 0, 0);
+ 							v.SetBoneWeight(255, 0, 0, 0);
+-							run.Push(v);
++							unsigned int at = Verts.Push(v);
++							seen.Insert(key, at);
++							run.Push(at);
+ 						}
+ 						for (int i = 2; i < (int)run.Size(); i++)
+ 						{
+-							if (fan) { Verts.Push(run[0]); Verts.Push(run[i - 1]); Verts.Push(run[i]); }
+-							else if (i & 1) { Verts.Push(run[i - 1]); Verts.Push(run[i - 2]); Verts.Push(run[i]); }
+-							else { Verts.Push(run[i - 2]); Verts.Push(run[i - 1]); Verts.Push(run[i]); }
++							if (fan) { Indices.Push(run[0]); Indices.Push(run[i - 1]); Indices.Push(run[i]); }
++							else if (i & 1) { Indices.Push(run[i - 1]); Indices.Push(run[i - 2]); Indices.Push(run[i]); }
++							else { Indices.Push(run[i - 2]); Indices.Push(run[i - 1]); Indices.Push(run[i]); }
+ 						}
+ 					}
+-					if ((int)Verts.Size() > first) Surfaces.Push({ first, (int)Verts.Size() - first, tx.tex, !!(tx.flags & 0x20) });
++					if ((int)Indices.Size() > first) Surfaces.Push({ first, (int)Indices.Size() - first, tx.tex, !!(tx.flags & 0x20) });
+ 				}
+ 			}
+ 			NumVerts = Verts.Size();
++			Printf(PRINT_LOG, "CS model %s: %u vertices, %u triangles\n", mFileName.GetChars(), Verts.Size(), Indices.Size() / 3);
+ 		}
+ 
+ 		static int AnimValue(const Reader& r, int64_t at, int frame)
+@@ -447,7 +457,7 @@ namespace
+ 			{
+ 				if (s.additive) { layered = true; continue; }
+ 				renderer->SetMaterial(s.skin, false, NO_TRANSLATION, lit);
+-				renderer->DrawArrays(s.first, s.count);
++				renderer->DrawElements(s.count, s.first * sizeof(unsigned int));
+ 			}
+ 			const float glow = clamp<float>(csmodel_glow, 0.f, 1.f);
+ 			if (!layered || glow <= 0.f) return;
+@@ -464,7 +474,7 @@ namespace
+ 				if (!s.additive) continue;
+ 				renderer->SetMaterial(s.skin, false, NO_TRANSLATION, lit);
+ 				state.SetLightIndex(-1);	// glow needs no lights
+-				renderer->DrawArrays(s.first, s.count);
++				renderer->DrawElements(s.count, s.first * sizeof(unsigned int));
+ 			}
+ 			state.SetDepthMask(true);
+ 			state.SetRenderStyle(STYLE_Normal);
