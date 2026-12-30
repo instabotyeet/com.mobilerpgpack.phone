@@ -1,0 +1,187 @@
+// The CS 1.6 arsenal: the engine hands out one of these for every weapon model and sets kind,
+// reloadtics and the name. 0 knife, 1 pistol, 2 smg, 3 rifle, 4 sniper, 5 mg, 6 shotgun, 7 grenade
+class LauncherCSGun : Weapon
+{
+	int kind;
+	int reloadtics;
+	int spent;
+
+	Default
+	{
+		Weapon.Kickback 100;
+		+INVENTORY.UNDROPPABLE
+		Tag "CS gun";
+	}
+
+	clearscope int MagSize() const
+	{
+		static const int Sizes[] = { 0, 12, 30, 30, 10, 100, 8, 0 };
+		return Sizes[clamp(kind, 0, 7)];
+	}
+
+	action void A_CSFire()
+	{
+		let gun = LauncherCSGun(invoker);
+		int delay = 3;
+		if (gun.MagSize() > 0) gun.spent++;
+		switch (gun.kind)
+		{
+		case 0:
+			A_CustomPunch(30, true, CPF_PULLIN, "BulletPuff", 80);
+			delay = 16;
+			break;
+		case 1:
+			A_StartSound("weapons/pistol", CHAN_WEAPON);
+			A_FireBullets(1.5, 1, 1, 14, "BulletPuff", FBF_NORANDOM);
+			delay = 8;
+			break;
+		case 2:
+			A_StartSound("weapons/pistol", CHAN_WEAPON);
+			A_FireBullets(3.5, 2.5, -1, 11, "BulletPuff", FBF_NORANDOM);
+			delay = 2;
+			break;
+		case 4:
+			A_StartSound("weapons/shotgf", CHAN_WEAPON);
+			A_FireBullets(0, 0, 1, 180, "BulletPuff", FBF_NORANDOM);
+			delay = 45;
+			break;
+		case 5:
+			A_StartSound("weapons/pistol", CHAN_WEAPON);
+			A_FireBullets(4, 3, -1, 15, "BulletPuff", FBF_NORANDOM);
+			delay = 2;
+			break;
+		case 6:
+			A_StartSound("weapons/shotgf", CHAN_WEAPON);
+			A_FireBullets(6, 4, 9, 8, "BulletPuff", FBF_NORANDOM);
+			delay = 28;
+			break;
+		case 7:
+			A_FireProjectile("Rocket", 0, false);
+			delay = 40;
+			break;
+		default:
+			A_StartSound("weapons/pistol", CHAN_WEAPON);
+			A_FireBullets(2.5, 1.8, -1, 17, "BulletPuff", FBF_NORANDOM);
+			delay = 3;
+			break;
+		}
+		if (player) player.GetPSprite(PSP_WEAPON).tics = 1;
+	}
+
+	// the wait after a shot, one tic of which the Fire frame has used
+	action void A_CSWait()
+	{
+		static const int Waits[] = { 15, 7, 1, 2, 44, 1, 27, 39 };
+		if (player) player.GetPSprite(PSP_WEAPON).tics = Waits[clamp(LauncherCSGun(invoker).kind, 0, 7)];
+	}
+
+	action State A_CSCheck()
+	{
+		let gun = LauncherCSGun(invoker);
+		if (gun.MagSize() > 0 && gun.spent >= gun.MagSize()) return gun.FindState("Reload");
+		return null;
+	}
+
+	action State A_CSReloadStart()
+	{
+		let gun = LauncherCSGun(invoker);
+		if (gun.spent <= 0) return gun.FindState("Ready");
+		if (player) player.GetPSprite(PSP_WEAPON).tics = max(1, gun.reloadtics);
+		return null;
+	}
+
+	action void A_CSReloadDone()
+	{
+		LauncherCSGun(invoker).spent = 0;
+	}
+
+	States
+	{
+	Spawn:
+		TNT1 A -1;
+		Stop;
+	Ready:
+		TNT1 A 1 A_WeaponReady(WRF_ALLOWRELOAD);
+		Loop;
+	Deselect:
+		TNT1 A 1 A_Lower(18);
+		Loop;
+	Select:
+		TNT1 A 1 A_Raise(18);
+		Loop;
+	Fire:
+		TNT1 A 0 A_CSCheck();
+		TNT1 A 1 A_CSFire();
+		TNT1 A 1 A_CSWait();
+		TNT1 A 0 A_ReFire();
+		Goto Ready;
+	Reload:
+		TNT1 A 1 A_CSReloadStart();
+		TNT1 A 0 A_CSReloadDone();
+		Goto Ready;
+	}
+}
+class LauncherCS00 : LauncherCSGun { Default { Weapon.SlotNumber 1; Weapon.SelectionOrder 1000; } }
+class LauncherCS01 : LauncherCSGun { Default { Weapon.SlotNumber 1; Weapon.SelectionOrder 1001; } }
+class LauncherCS02 : LauncherCSGun { Default { Weapon.SlotNumber 1; Weapon.SelectionOrder 1002; } }
+class LauncherCS03 : LauncherCSGun { Default { Weapon.SlotNumber 1; Weapon.SelectionOrder 1003; } }
+class LauncherCS04 : LauncherCSGun { Default { Weapon.SlotNumber 1; Weapon.SelectionOrder 1004; } }
+class LauncherCS05 : LauncherCSGun { Default { Weapon.SlotNumber 1; Weapon.SelectionOrder 1005; } }
+class LauncherCS06 : LauncherCSGun { Default { Weapon.SlotNumber 1; Weapon.SelectionOrder 1006; } }
+class LauncherCS07 : LauncherCSGun { Default { Weapon.SlotNumber 1; Weapon.SelectionOrder 1007; } }
+class LauncherCS08 : LauncherCSGun { Default { Weapon.SlotNumber 2; Weapon.SelectionOrder 1008; } }
+class LauncherCS09 : LauncherCSGun { Default { Weapon.SlotNumber 2; Weapon.SelectionOrder 1009; } }
+class LauncherCS10 : LauncherCSGun { Default { Weapon.SlotNumber 2; Weapon.SelectionOrder 1010; } }
+class LauncherCS11 : LauncherCSGun { Default { Weapon.SlotNumber 2; Weapon.SelectionOrder 1011; } }
+class LauncherCS12 : LauncherCSGun { Default { Weapon.SlotNumber 2; Weapon.SelectionOrder 1012; } }
+class LauncherCS13 : LauncherCSGun { Default { Weapon.SlotNumber 2; Weapon.SelectionOrder 1013; } }
+class LauncherCS14 : LauncherCSGun { Default { Weapon.SlotNumber 2; Weapon.SelectionOrder 1014; } }
+class LauncherCS15 : LauncherCSGun { Default { Weapon.SlotNumber 2; Weapon.SelectionOrder 1015; } }
+class LauncherCS16 : LauncherCSGun { Default { Weapon.SlotNumber 3; Weapon.SelectionOrder 1016; } }
+class LauncherCS17 : LauncherCSGun { Default { Weapon.SlotNumber 3; Weapon.SelectionOrder 1017; } }
+class LauncherCS18 : LauncherCSGun { Default { Weapon.SlotNumber 3; Weapon.SelectionOrder 1018; } }
+class LauncherCS19 : LauncherCSGun { Default { Weapon.SlotNumber 3; Weapon.SelectionOrder 1019; } }
+class LauncherCS20 : LauncherCSGun { Default { Weapon.SlotNumber 3; Weapon.SelectionOrder 1020; } }
+class LauncherCS21 : LauncherCSGun { Default { Weapon.SlotNumber 3; Weapon.SelectionOrder 1021; } }
+class LauncherCS22 : LauncherCSGun { Default { Weapon.SlotNumber 3; Weapon.SelectionOrder 1022; } }
+class LauncherCS23 : LauncherCSGun { Default { Weapon.SlotNumber 3; Weapon.SelectionOrder 1023; } }
+class LauncherCS24 : LauncherCSGun { Default { Weapon.SlotNumber 4; Weapon.SelectionOrder 1024; } }
+class LauncherCS25 : LauncherCSGun { Default { Weapon.SlotNumber 4; Weapon.SelectionOrder 1025; } }
+class LauncherCS26 : LauncherCSGun { Default { Weapon.SlotNumber 4; Weapon.SelectionOrder 1026; } }
+class LauncherCS27 : LauncherCSGun { Default { Weapon.SlotNumber 4; Weapon.SelectionOrder 1027; } }
+class LauncherCS28 : LauncherCSGun { Default { Weapon.SlotNumber 4; Weapon.SelectionOrder 1028; } }
+class LauncherCS29 : LauncherCSGun { Default { Weapon.SlotNumber 4; Weapon.SelectionOrder 1029; } }
+class LauncherCS30 : LauncherCSGun { Default { Weapon.SlotNumber 4; Weapon.SelectionOrder 1030; } }
+class LauncherCS31 : LauncherCSGun { Default { Weapon.SlotNumber 4; Weapon.SelectionOrder 1031; } }
+class LauncherCS32 : LauncherCSGun { Default { Weapon.SlotNumber 5; Weapon.SelectionOrder 1032; } }
+class LauncherCS33 : LauncherCSGun { Default { Weapon.SlotNumber 5; Weapon.SelectionOrder 1033; } }
+class LauncherCS34 : LauncherCSGun { Default { Weapon.SlotNumber 5; Weapon.SelectionOrder 1034; } }
+class LauncherCS35 : LauncherCSGun { Default { Weapon.SlotNumber 5; Weapon.SelectionOrder 1035; } }
+class LauncherCS36 : LauncherCSGun { Default { Weapon.SlotNumber 5; Weapon.SelectionOrder 1036; } }
+class LauncherCS37 : LauncherCSGun { Default { Weapon.SlotNumber 5; Weapon.SelectionOrder 1037; } }
+class LauncherCS38 : LauncherCSGun { Default { Weapon.SlotNumber 5; Weapon.SelectionOrder 1038; } }
+class LauncherCS39 : LauncherCSGun { Default { Weapon.SlotNumber 5; Weapon.SelectionOrder 1039; } }
+class LauncherCS40 : LauncherCSGun { Default { Weapon.SlotNumber 6; Weapon.SelectionOrder 1040; } }
+class LauncherCS41 : LauncherCSGun { Default { Weapon.SlotNumber 6; Weapon.SelectionOrder 1041; } }
+class LauncherCS42 : LauncherCSGun { Default { Weapon.SlotNumber 6; Weapon.SelectionOrder 1042; } }
+class LauncherCS43 : LauncherCSGun { Default { Weapon.SlotNumber 6; Weapon.SelectionOrder 1043; } }
+class LauncherCS44 : LauncherCSGun { Default { Weapon.SlotNumber 6; Weapon.SelectionOrder 1044; } }
+class LauncherCS45 : LauncherCSGun { Default { Weapon.SlotNumber 6; Weapon.SelectionOrder 1045; } }
+class LauncherCS46 : LauncherCSGun { Default { Weapon.SlotNumber 6; Weapon.SelectionOrder 1046; } }
+class LauncherCS47 : LauncherCSGun { Default { Weapon.SlotNumber 6; Weapon.SelectionOrder 1047; } }
+class LauncherCS48 : LauncherCSGun { Default { Weapon.SlotNumber 7; Weapon.SelectionOrder 1048; } }
+class LauncherCS49 : LauncherCSGun { Default { Weapon.SlotNumber 7; Weapon.SelectionOrder 1049; } }
+class LauncherCS50 : LauncherCSGun { Default { Weapon.SlotNumber 7; Weapon.SelectionOrder 1050; } }
+class LauncherCS51 : LauncherCSGun { Default { Weapon.SlotNumber 7; Weapon.SelectionOrder 1051; } }
+class LauncherCS52 : LauncherCSGun { Default { Weapon.SlotNumber 7; Weapon.SelectionOrder 1052; } }
+class LauncherCS53 : LauncherCSGun { Default { Weapon.SlotNumber 7; Weapon.SelectionOrder 1053; } }
+class LauncherCS54 : LauncherCSGun { Default { Weapon.SlotNumber 7; Weapon.SelectionOrder 1054; } }
+class LauncherCS55 : LauncherCSGun { Default { Weapon.SlotNumber 7; Weapon.SelectionOrder 1055; } }
+class LauncherCS56 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1056; } }
+class LauncherCS57 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1057; } }
+class LauncherCS58 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1058; } }
+class LauncherCS59 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1059; } }
+class LauncherCS60 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1060; } }
+class LauncherCS61 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1061; } }
+class LauncherCS62 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1062; } }
+class LauncherCS63 : LauncherCSGun { Default { Weapon.SlotNumber 8; Weapon.SelectionOrder 1063; } }

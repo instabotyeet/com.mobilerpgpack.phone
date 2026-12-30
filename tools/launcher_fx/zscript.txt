@@ -2,6 +2,7 @@ version "4.10"
 
 #include "hud.zs"
 #include "lights.zs"
+#include "csguns.zs"
 
 // Visual effects and the third person camera of the Android launcher.
 class LauncherEffectsHandler : StaticEventHandler
@@ -62,6 +63,17 @@ class LauncherEffectsHandler : StaticEventHandler
 		DrawHidden(e);
 		DrawAimLine(e);
 		DrawCrosshair(e.FracTic);
+		DrawMagazine();
+	}
+
+	private ui void DrawMagazine()
+	{
+		let gun = LauncherCSGun(players[consoleplayer].ReadyWeapon);
+		if (!gun || automapactive || gun.MagSize() <= 0) return;
+		String left = String.Format("%d / %d", max(0, gun.MagSize() - gun.spent), gun.MagSize());
+		double scale = max(1.0, Screen.GetHeight() / 270.0);
+		Screen.DrawText(BigFont, Font.CR_GOLD, Screen.GetWidth() * 0.72, Screen.GetHeight() * 0.72, left,
+			DTA_ScaleX, scale, DTA_ScaleY, scale);
 	}
 
 	// ui side: the pieces are drawn around the middle of the view
