@@ -1,0 +1,188 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index 84b47f8..bd6d1a7 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -33,6 +33,9 @@
+ #include "v_video.h"
+ #include "model.h"
+ #include "r_data/models.h"
++#include "r_data/sprites.h"
++#include "voxels.h"
++#include "palettecontainer.h"
+ #include "hw_bonebuffer.h"
+ #include "rendering/hwrenderer/hw_models.h"
+ 
+@@ -47,6 +50,7 @@ CVAR(Float, csmodel_scale, 1.f, CVAR_ARCHIVE)
+ CVAR(Float, csmodel_x, 0.f, CVAR_ARCHIVE)
+ CVAR(Float, csmodel_y, 0.f, CVAR_ARCHIVE)
+ CVAR(Float, csmodel_z, 0.f, CVAR_ARCHIVE)
++EXTERN_CVAR(Bool, r_drawvoxels)
+ CVAR(Float, csmodel_bob, 1.f, CVAR_ARCHIVE)
+ CVAR(Float, csmodel_animspeed, 1.f, CVAR_ARCHIVE)
+ CVAR(Float, csmodel_player_scale, 0.8f, CVAR_ARCHIVE)
+@@ -1398,6 +1402,15 @@ namespace
+ 
+ 	static TMap<FString, int> Pictures;
+ 
++	static int Keep(const FString& key, TArray<uint32_t>& pixels)
++	{
++		FStringf name("CSPIC%u", Pictures.CountUsed());
++		auto game = MakeGameTexture(new FImageTexture(new FCSPicture(std::move(pixels))), name.GetChars(), ETextureType::Override);
++		int id = TexMan.AddGameTexture(game, false).GetIndex();
++		Pictures.Insert(key, id);
++		return id;
++	}
++
+ 	// seen from the side given by right/nearer, z-buffered, texture colours only
+ 	static void Raster(FCSModel* m, const TArray<Mat>& pose, float sinA, float cosA, TArray<uint32_t>& out, TArray<float>& depth)
+ 	{
+@@ -1488,16 +1501,95 @@ namespace
+ 		}
+ 		pixels = std::move(rim);
+ 
+-		FStringf name("CSPIC%u", Pictures.CountUsed());
+-		auto game = MakeGameTexture(new FImageTexture(new FCSPicture(std::move(pixels))), name.GetChars(), ETextureType::Override);
+-		int id = TexMan.AddGameTexture(game, false).GetIndex();
+-		Pictures.Insert(key, id);
+-		return id;
++		return Keep(key, pixels);
++	}
++
++	// A monster drawn with voxels has no sprite worth showing: paint the voxel itself,
++	// a square for every block, the nearest one on top.
++	static FVoxelDef* VoxelOf(const FState* state)
++	{
++		if (!state || (unsigned)state->sprite >= sprites.Size()) return nullptr;
++		const spritedef_t& def = sprites[state->sprite];
++		if (state->GetFrame() >= def.numframes) return nullptr;
++		return SpriteFrames[def.spriteframes + state->GetFrame()].Voxel;
++	}
++
++	static int VoxelPicture(AActor* actor, int frame, int rot)
++	{
++		if (!r_drawvoxels) return 0;
++		// the walking frames, else the standing one, else whatever it shows now
++		TArray<FVoxelDef*> walk;
++		FState* state = actor->FindState(NAME_See);
++		if (!VoxelOf(state)) state = actor->SpawnState;
++		for (int i = 0; i < 24 && state && walk.Size() < 4; i++, state = state->GetNextState())
++			if (auto v = VoxelOf(state)) if (walk.Find(v) == walk.Size()) walk.Push(v);
++		if (!walk.Size()) if (auto v = VoxelOf(actor->state)) walk.Push(v);
++		if (!walk.Size()) return 0;
++
++		FVoxelDef* def = walk[(frame & 3) % walk.Size()];
++		rot &= 7;
++		double scale = def->Scale * fabs(actor->Scale.Y);
++		FStringf key("vox|%p|%d|%d", def, int(scale * 100), rot);
++		if (auto found = Pictures.CheckKey(key)) return *found;
++
++		FVoxel* vox = def->Voxel;
++		const FVoxelMipLevel& mip = vox->Mips[0];
++		const uint8_t* slabs = mip.GetSlabData(true);
++		if (!slabs || scale <= 0) return 0;
++		// big ones are shrunk to fit the picture
++		scale = min(scale, min(78. / max(1, mip.SizeZ), 90. / max(1, max(mip.SizeX, mip.SizeY))));
++
++		TArray<uint32_t> pixels;
++		TArray<float> depth;
++		pixels.Resize(PicW * PicH);
++		depth.Resize(PicW * PicH);
++		for (auto& p : pixels) p = 0;
++		for (auto& d : depth) d = -1e9f;
++		const double a = rot * M_PI / 4 + (def->AngleOffset.Radians() - M_PI / 2);
++		const float sinA = float(sin(a)), cosA = float(cos(a));
++		const int size = max(1, (int)ceil(scale * PicUnit * 1.3));
++
++		for (int x = 0; x < mip.SizeX; x++) for (int y = 0; y < mip.SizeY; y++)
++		{
++			const uint8_t* at = slabs + mip.OffsetX[x] + mip.OffsetXY[x * (mip.SizeY + 1) + y];
++			const uint8_t* end = slabs + mip.OffsetX[x] + mip.OffsetXY[x * (mip.SizeY + 1) + y + 1];
++			const float ahead = float((y + 0.5 - mip.Pivot.Y) * scale), left = float((x + 0.5 - mip.Pivot.X) * scale);
++			while (at + 3 <= end)
++			{
++				const int top = at[0], length = at[1];
++				for (int k = 0; k < length && at + 3 + k < end; k++)
++				{
++					const int c = at[3 + k];
++					int rgb[3];
++					if (vox->Remapped) { const PalEntry pe = GPalette.BaseColors[c]; rgb[0] = pe.r; rgb[1] = pe.g; rgb[2] = pe.b; }
++					else for (int n = 0; n < 3; n++) rgb[n] = min(255, (vox->Palette[c * 3 + n] << 2) | (vox->Palette[c * 3 + n] >> 4));
++					for (int n = 0; n < 3; n++) rgb[n] = min(255, rgb[n] * 3 / 2 + 24);
++					const float up = float((mip.Pivot.Z - (top + k + 0.5)) * scale + def->zoffset) - 36.f;
++					const int px = (int)floorf(PicW * 0.5f + (-sinA * ahead + cosA * left) * PicUnit - size * 0.5f + 0.5f);
++					const int py = (int)floorf((44.f - up) * PicUnit - size * 0.5f + 0.5f);
++					const float d = cosA * ahead + sinA * left;
++					for (int dy = max(0, py); dy < min<int>(PicH, py + size); dy++) for (int dx = max(0, px); dx < min<int>(PicW, px + size); dx++)
++					{
++						if (d <= depth[dy * PicW + dx]) continue;
++						depth[dy * PicW + dx] = d;
++						pixels[dy * PicW + dx] = 0xff000000u | rgb[0] << 16 | rgb[1] << 8 | rgb[2];
++					}
++				}
++				at += 3 + length;
++			}
++		}
++		TArray<uint32_t> rim = pixels;
++		for (int y = 1; y < PicH - 1; y++) for (int x = 1; x < PicW - 1; x++)
++		{
++			const int at = y * PicW + x;
++			if (!pixels[at] && (pixels[at - 1] || pixels[at + 1] || pixels[at - PicW] || pixels[at + PicW])) rim[at] = 0xffc8c8c8;
++		}
++		return Keep(key, rim);
+ 	}
+ }
+ 
+ // 0 (no texture) when the actor has no CS model
+-static int CSPictureOf(AActor* actor, int frame, int rot)
++static int ModelPictureOf(AActor* actor, int frame, int rot)
+ {
+ 	if (!csmodel_enable || !actor) return 0;
+ 	if (actor->player)
+@@ -1511,6 +1603,14 @@ static int CSPictureOf(AActor* actor, int frame, int rot)
+ 	return Picture(Lib.players_[Turn(actor) % Lib.players_.Size()], GunOf(actor), frame, rot);
+ }
+ 
++// a CS model's picture, else a voxel monster's
++static int CSPictureOf(AActor* actor, int frame, int rot)
++{
++	if (!actor) return 0;
++	if (int id = ModelPictureOf(actor, frame, rot)) return id;
++	return (actor->flags3 & MF3_ISMONSTER) ? VoxelPicture(actor, frame, rot) : 0;
++}
++
+ // the muzzle of the gun on screen, in the map; false when none was drawn lately
+ DEFINE_ACTION_FUNCTION(AActor, CSMuzzle)
+ {
+diff --git a/src/rendering/hwrenderer/scene/hw_sprites.cpp b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+index bb2a52d..74c60ea 100644
+--- a/src/rendering/hwrenderer/scene/hw_sprites.cpp
++++ b/src/rendering/hwrenderer/scene/hw_sprites.cpp
+@@ -440,7 +440,27 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
+ 			if (modelframe == CSModels_Marker())
+ 				CSModels_DrawPlayer(&renderer, x, y, z, actor, Net_ModifyObjectFrac(actor, di->Viewpoint.TicFrac));
+ 			else
+-				RenderModel(&renderer, x, y, z, modelframe, actor, Net_ModifyObjectFrac(actor, di->Viewpoint.TicFrac));
++			{
++				const double frac = Net_ModifyObjectFrac(actor, di->Viewpoint.TicFrac);
++				// A voxel or model has no picture edge for the outline shader to find (it would paint
++				// over its palette instead): draw shifted flat copies first, then the model itself.
++				const float width = state.mOutline[3], r = state.mOutline[0], g = state.mOutline[1], b = state.mOutline[2];
++				if (width > 0)
++				{
++					state.SetDepthMask(false);
++					for (int i = 0; i < 4; i++)
++					{
++						const float a = float((i + 0.5) * M_PI / 2);
++						state.SetOutlineShift(cosf(a) * width * 2.8f / max(1, screen->mSceneViewport.width), sinf(a) * width * 2.8f / max(1, screen->mSceneViewport.height));
++						RenderModel(&renderer, x, y, z, modelframe, actor, frac);
++					}
++					state.SetOutlineShift(0, 0);
++					state.SetDepthMask(true);
++					state.SetOutline(0.f, 0.f, 0.f, 0.f, 0.f);
++				}
++				RenderModel(&renderer, x, y, z, modelframe, actor, frac);
++				if (width > 0) state.SetOutline(r, g, b, width, 0.f);
++			}
+ 			state.SetVertexBuffer(screen->mVertexData);
+ 			state.ClearHeavyProbe();
+ 		}
