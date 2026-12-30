@@ -64,7 +64,26 @@ class LauncherCSGun : Weapon
 			delay = 3;
 			break;
 		}
+		if (gun.kind >= 1 && gun.kind <= 6) A_CSFlash();
 		if (player) player.GetPSprite(PSP_WEAPON).tics = 1;
+	}
+
+	// a flash at the muzzle of the model on screen
+	action void A_CSFlash()
+	{
+		if (!CVar.FindCVar("lfx_mf").GetBool()) return;
+		Vector3 at; bool have, silent;
+		[at, have, silent] = CSMuzzle();
+		if (!have || silent) return;
+		Vector3 off = level.Vec3Diff(pos, at);
+		TextureID tex = TexMan.CheckForTexture("graphics/lfx/muzzle.png", TexMan.Type_Any);
+		int col = CVar.FindCVar("lfx_mf_color").GetInt() | 0xff000000;
+		double size = CVar.FindCVar("lfx_mf_size").GetFloat() * frandom[csflash](0.8, 1.2);
+		if (CVar.FindCVar("lfx_cam").GetBool()) size *= 2;	// seen from further away
+		double alpha = CVar.FindCVar("lfx_mf_alpha").GetFloat();
+		int life = clamp(CVar.FindCVar("lfx_mf_life").GetInt(), 1, 8);
+		A_SpawnParticleEx(col, tex, STYLE_Add, SPF_FULLBRIGHT | SPF_ROLL, life, size, 0,
+			off.x, off.y, off.z, vel.x, vel.y, vel.z, 0, 0, 0, alpha, 0, 0, frandom[csflash](0, 360));
 	}
 
 	// the wait after a shot, one tic of which the Fire frame has used
@@ -260,9 +279,14 @@ class LauncherCSPuff : BulletPuff
 	{
 		Super.PostBeginPlay();
 		if (!target || !target.player || !CVar.FindCVar("lfx_tr").GetBool()) return;
-		// from a little right of and below the eyes, about where the muzzle is
-		Vector3 from = (target.pos.xy, target.player.viewz - 7);
-		from.xy += AngleToVector(target.angle - 90, 5);
+		// from the muzzle of the model; a little right of and below the eyes when none is drawn
+		Vector3 from; bool have, silent;
+		[from, have, silent] = target.CSMuzzle();
+		if (!have)
+		{
+			from = (target.pos.xy, target.player.viewz - 7);
+			from.xy += AngleToVector(target.angle - 90, 5);
+		}
 		Vector3 way = level.Vec3Diff(from, pos);
 		double length = way.Length();
 		if (length < 1) return;
@@ -272,13 +296,13 @@ class LauncherCSPuff : BulletPuff
 		double alpha = CVar.FindCVar("lfx_tr_alpha").GetFloat();
 		int life = clamp(CVar.FindCVar("lfx_tr_life").GetInt(), 1, 35);
 		double gap = max(4.0, CVar.FindCVar("lfx_tr_gap").GetFloat());
-		double start = CVar.FindCVar("lfx_tr_start").GetFloat();
+		double start = CVar.FindCVar("lfx_tr_begin").GetFloat();
 		// never more than 80 dots a shot, however far it goes
 		gap = max(gap, (length - start) / 80);
 		for (double d = start; d < length; d += gap)
 		{
 			Vector3 at = level.Vec3Diff(pos, level.Vec3Offset(from, way * d));
-			A_SpawnParticle(col | 0xff000000, SPF_FULLBRIGHT, life, size, 0, at.x, at.y, at.z,
+			A_SpawnParticle(col | 0xff000000, SPF_FULLBRIGHT, life, size * clamp(d / 96, 0.3, 1.0), 0, at.x, at.y, at.z,
 				0, 0, 0, 0, 0, 0, alpha, alpha / life);
 		}
 	}
