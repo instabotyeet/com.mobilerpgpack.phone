@@ -141,6 +141,7 @@ server float lfx_al_spacing = 192.0;
 server float lfx_al_max = 48.0;
 server float lfx_al_range = 1600.0;
 server string lfx_al_names = "";
+server bool lfx_al_sight = true;
 
 server bool lfx_cshud = false;
 server float lfx_cs_size = 1.0;

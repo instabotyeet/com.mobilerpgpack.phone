@@ -107,12 +107,15 @@ class LauncherLightsHandler : StaticEventHandler
 		for (int i = 0; i < far.Size(); i++) if (far[i] <= high) total++;
 		if (total > most) high = low;
 
+		bool unseen = Yes("lfx_al_sight");
 		double size = Number("lfx_al_size"), bright = Number("lfx_al_bright");
 		for (int i = 0; i < lamps.Size(); i++)
 		{
 			let lamp = lamps[i];
 			if (!lamp) continue;
 			if (far[i] > high) { lamp.Light(0, 0); continue; }
+			// a lamp behind walls, too far to spill round the corner, costs speed and shows nothing
+			if (unseen && far[i] > size * lamp.reach * 2 && !mo.CheckSight(lamp, SF_IGNOREVISIBILITY)) { lamp.Light(0, 0); continue; }
 			double on = lamp.homeLight > 0 ? clamp(double(lamp.home.lightlevel) / lamp.homeLight, 0.2, 1.2) : 1.0;
 			// the brightness is part of the radius step so that a change of it is seen too
 			int radius = max(8, int(size * lamp.reach * on));

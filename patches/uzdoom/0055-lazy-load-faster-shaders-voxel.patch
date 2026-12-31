@@ -1,0 +1,145 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index 312373a..b88e640 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -289,7 +289,7 @@ static void LauncherMistUniforms(float a[4], float b[4], float c[4], float d[4],
+ 	d[2] = launcher_mistplayer[2];
+ 	d[3] = clamp<float>(r_mist_clear, 0.f, 512.f);
+ 	const int quality = clamp<int>(r_mist_quality, 0, 2);
+-	e[0] = quality == 0 ? 3.f : quality == 1 ? 6.f : 12.f;
++	e[0] = quality == 0 ? 2.f : quality == 1 ? 4.f : 8.f;
+ 	e[1] = (float)fmod(seconds * clamp<float>(r_mist_speed, 0.f, 8.f) * 7., 25600.);
+ 	e[2] = 0.f;
+ 	e[3] = 0.f;
+@@ -359,6 +359,7 @@ CVAR(Color, r_real_color, 0xffffff, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(String, r_real_mine, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// the look the user saved
+ 
+ // what a look is made of; presets and "save my look" work on these
++CVAR(Bool, r_real_lite, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// fewer texture reads per pixel
+ static const char* const LauncherRealNames[] = {
+ 	"r_real_shine",
+ 	"r_real_rough",
+@@ -608,6 +609,7 @@ bool FGLRenderState::ApplyShader()
+ 	if (mMist && r_real)	// (mMist: the world is being drawn)
+ 	{
+ 		LauncherRealUniforms(real);
++		if (r_real_lite) real[3][1] = real[9][3] = 0.f;
+ 		real[8][3] = mSprite ? 0.f : 1.f;	// sprites are only darkened
+ 		if (mSprite && mNeonBright) real[7][0] = 0.f;	// fire and the like stays bright
+ 	}
+diff --git a/src/common/rendering/hwrenderer/data/hw_cvars.cpp b/src/common/rendering/hwrenderer/data/hw_cvars.cpp
+index ce93338..595f1ca 100644
+--- a/src/common/rendering/hwrenderer/data/hw_cvars.cpp
++++ b/src/common/rendering/hwrenderer/data/hw_cvars.cpp
+@@ -176,7 +176,7 @@ CVAR(Bool, gl_precache_actors, true, CVAR_ARCHIVE)
+ // driver's mappings, the Java heap and the libraries share 4 GB of address space there, and Selaco's 2048 x 2048
+ // textures ran out of it on its first level. Not saved (the config file is shared with the 64-bit build); takes effect
+ // for the textures loaded after the change.
+-CUSTOM_CVARD(Int, gl_texture_maxsize, sizeof(void *) == 4 ? 1024 : 0, CVAR_GLOBALCONFIG | CVAR_NOINITCALL,
++CUSTOM_CVARD(Int, gl_texture_maxsize, sizeof(void *) == 4 ? 1024 : 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_NOINITCALL,
+ 	"largest world texture size (0 = no limit), larger ones are uploaded at half the size until they fit")
+ {
+ 	if (self < 0) self = 0;
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index 7e260c6..c10b1be 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -1565,6 +1565,13 @@ namespace
+ 		for (int i = 0; i < 24 && state && walk.Size() < 4; i++, state = state->GetNextState())
+ 			if (auto v = VoxelOf(state)) if (walk.Find(v) == walk.Size()) walk.Push(v);
+ 		if (!walk.Size()) if (auto v = VoxelOf(actor->state)) walk.Push(v);
++		// mods that change the sprite while the game runs: take what the actor wears now
++		if (!walk.Size() && (unsigned)actor->sprite < sprites.Size())
++		{
++			const spritedef_t& worn = sprites[actor->sprite];
++			for (int f = 0; f < worn.numframes && walk.Size() < 4; f++)
++				if (auto v = SpriteFrames[worn.spriteframes + f].Voxel) walk.Push(v);
++		}
+ 		if (!walk.Size()) return 0;
+ 
+ 		FVoxelDef* def = walk[(frame & 3) % walk.Size()];
+@@ -1604,7 +1611,7 @@ namespace
+ 				{
+ 					const int c = at[3 + k];
+ 					int rgb[3];
+-					if (vox->Remapped) { const PalEntry pe = GPalette.BaseColors[c]; rgb[0] = pe.r; rgb[1] = pe.g; rgb[2] = pe.b; }
++					if (vox->Remapped || vox->Palette.Size() < 768) { const PalEntry pe = GPalette.BaseColors[c]; rgb[0] = pe.r; rgb[1] = pe.g; rgb[2] = pe.b; }
+ 					else for (int n = 0; n < 3; n++) rgb[n] = min(255, (vox->Palette[c * 3 + n] << 2) | (vox->Palette[c * 3 + n] >> 4));
+ 					for (int n = 0; n < 3; n++) rgb[n] = min(255, rgb[n] * 3 / 2 + 24);
+ 					const float up = float((mip.Pivot.Z - (top + k + 0.5)) * scale + def->zoffset) - 36.f;
+diff --git a/src/rendering/hwrenderer/hw_precache.cpp b/src/rendering/hwrenderer/hw_precache.cpp
+index db46327..faac69c 100644
+--- a/src/rendering/hwrenderer/hw_precache.cpp
++++ b/src/rendering/hwrenderer/hw_precache.cpp
+@@ -36,6 +36,8 @@
+ #include "astccache.h"
+ 
+ EXTERN_CVAR(Bool, gl_precache)
++// Android launcher: load pictures and models when they are first seen, not all with the level
++CVAR(Bool, r_lazyload, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ EXTERN_CVAR(Bool, gl_precache_level)
+ EXTERN_CVAR(Bool, gl_precache_actors)
+ EXTERN_CVAR(Bool, gl_texture_thread)
+@@ -430,7 +432,7 @@ void hw_PrecacheTexture(uint8_t *texhitlist, TMap<PClassActor*, bool> &actorhitl
+ 	}
+ 
+ 	markNS = I_nsTime();
+-	if (gl_precache || gl_precache_level)
++	if (gl_precache || (gl_precache_level && !r_lazyload))
+ 	{
+ 		cycle_t precache;
+ 		precache.Reset();
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 160c419..442284a 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -906,6 +906,13 @@ float mistPuff(vec3 p)
+ 	return mix(1.0, smoothstep(0.32, 0.72, n) * 2.2, uMistB.w);
+ }
+ 
++// the floor march asks many times per pixel: one layer of noise is enough there
++float mistPuffFloor(vec3 p)
++{
++	vec3 q = vec3(p.x * uMistC.z + uMistC.x, p.y * uMistC.z * 2.0 - uMistE.y * 0.4, p.z * uMistC.z + uMistC.y);
++	return mix(1.0, smoothstep(0.32, 0.72, mistNoise(q / 48.0)) * 2.2, uMistB.w);
++}
++
+ vec4 applyMist(vec4 color)
+ {
+ 	vec3 cam = uCameraPos.xyz;
+@@ -937,7 +944,7 @@ vec4 applyMist(vec4 color)
+ 		{
+ 			if (float(i) >= steps) break;
+ 			vec3 p = cam + dir * (from + stride * (float(i) + shift));
+-			float d = exp(-max(p.y - uMistD.y, 0.0) / uMistA.z) * mistPuff(p);
++			float d = exp(-max(p.y - uMistD.y, 0.0) / uMistA.z) * mistPuffFloor(p);
+ 			if (uMistD.w > 0.0) d *= smoothstep(uMistD.w * 0.35, uMistD.w, distance(p.xz, uMistD.xz));
+ 			sum += d;
+ 		}
+@@ -1035,6 +1042,8 @@ vec4 applyPuddle(vec4 color)
+ 	float level = mix(0.82, 0.18, uPudA.y);
+ 	float water = uPudA.y <= 0.0 ? 0.0 : smoothstep(level - uPudC.y, level + uPudC.y, n);
+ 
++	if (water <= 0.0 && uPudC.z >= 1.0) return color;
++
+ 	// drops: one spreading ring at a time in every square of floor
+ 	vec2 cell = floor(at / 40.0);
+ 	float seed = mistHash(vec3(cell, 3.0));
+@@ -1122,6 +1131,8 @@ vec4 applyReal(vec4 color, Material material)
+ 	float dist = length(toEye);
+ 	float fade = 1.0 - smoothstep(uRealE.z * 0.6, uRealE.z, dist);
+ 	float amount = surface * fade;
++	// too far to show anything: no texture reads, no light loop
++	if (fade <= 0.0 && dist >= uRealI.x) return color;
+ 	vec3 V = toEye / max(dist, 0.001);
+ 	vec3 N = dot(face, V) < 0.0 ? -face : face;
+ 	vec3 base = material.Base.rgb;
+@@ -1164,7 +1175,7 @@ vec4 applyReal(vec4 color, Material material)
+ 
+ 	// wet patches, fixed in the world: pools on floors, streaks down walls, water in the cracks
+ 	float wet = 0.0;
+-	if (uRealF.x > 0.0 && uRealF.y > 0.0)
++	if (uRealF.x > 0.0 && uRealF.y > 0.0 && fade > 0.0)
+ 	{
+ 		vec3 p = pixelpos.xyz / (96.0 * uRealF.z);
+ 		if (!flatFace) p.y *= mix(1.0, 0.15, uRealG.y);

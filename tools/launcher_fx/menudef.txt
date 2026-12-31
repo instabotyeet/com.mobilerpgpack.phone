@@ -114,6 +114,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Killfeed...", "LauncherFeedMenu"
 	Submenu "Level stats...", "LauncherStatsMenu"
 	Submenu "3D minimap...", "LauncherMinimapMenu"
+	Submenu "Speed and memory...", "LauncherSpeedMenu"
 	Submenu "Weapon wheel...", "LauncherWheelMenu"
 	Submenu "Wallhack...", "LauncherWallhackMenu"
 	StaticText " "
@@ -644,6 +645,7 @@ OptionMenu "LauncherLightsMenu" protected
 	StaticText "Speed", 1
 	Slider "Most lamps at once", "lfx_al_max", 8, 128, 8, 0
 	Slider "Lamp distance", "lfx_al_range", 512, 4096, 256, 0
+	Option "Lamps behind walls off (faster)", "lfx_al_sight", "OnOff"
 	StaticText " "
 	StaticText "Missed a lamp?", 1
 	SafeCommand "Make what I'm aiming at a lamp", "closemenu; netevent lfx_al_add"
@@ -1007,4 +1009,31 @@ OptionMenu "LauncherMapAnim"
 	Option "RGB arrow", "mm_rgbarrow", "OnOff"
 	Option "RGB sphere", "mm_rgbsphere", "OnOff"
 	Slider "RGB speed", "mm_rainbowspeed", 0.05, 2.0, 0.05, 2
+}
+
+OptionValue "LauncherLoadWhen"
+{
+	0, "With the level"
+	1, "When first seen"
+}
+
+OptionValue "LauncherTexMax"
+{
+	0, "No limit"
+	2048, "2048"
+	1024, "1024"
+	512, "512"
+}
+
+OptionMenu "LauncherSpeedMenu"
+{
+	Title "SPEED AND MEMORY"
+	Option "Load pictures and models", "r_lazyload", "LauncherLoadWhen"
+	Option "Largest texture size", "gl_texture_maxsize", "LauncherTexMax"
+	StaticText "Applies from the next map", 1
+	StaticText " "
+	Option "Realism shader: light version", "r_real_lite", "OnOff"
+	Slider "Mist quality", "r_mist_quality", 0, 2, 1, 0
+	Option "Auto lamps behind walls off", "lfx_al_sight", "OnOff"
+	Slider "Most auto lamps at once", "lfx_al_max", 8, 128, 8, 0
 }

@@ -669,6 +669,9 @@ class LauncherHudHandler : StaticEventHandler
 		double scale = room / max(first.x, first.y);
 		Vector2 size = TexMan.GetScaledSize(tex);
 		size *= scale;
+		// a frame much bigger than the first (stand-in sprites of some mods) is shrunk to the row
+		double over = max(size.x, size.y) / room;
+		if (over > 1.0) size /= over;
 		double left = cx - size.x * 0.5, top = bottom - size.y;
 		if (TexMan.GetName(tex).IndexOf("CSPIC") != 0)
 		{
@@ -739,6 +742,14 @@ class LauncherHudHandler : StaticEventHandler
 		bool sprites = I("lfx_kf_sprites") != 0, icon = I("lfx_kf_skull") != 0, gun = I("lfx_kf_weapon") != 0;
 		double margin = F("lfx_kf_margin") * Screen.GetHeight() / 1080.0;
 		double offset = F("lfx_kf_offy") * Screen.GetHeight() / 1080.0;
+		// the minimap in the same corner: the feed makes room for it
+		CVar mapOn = CVar.FindCVar("mm_on"), mapAt = CVar.FindCVar("mm_position");
+		if (mapOn && mapAt && mapOn.GetBool() && mapAt.GetInt() == corner && !automapactive)
+		{
+			CVar mapY = CVar.FindCVar("mm_y"), mapSize = CVar.FindCVar("mm_size");
+			double taken = Screen.GetHeight() * ((mapY ? mapY.GetFloat() : 0.02) + (mapSize ? clamp(mapSize.GetFloat(), 0.1, 0.9) : 0.42));
+			offset += fromBottom ? max(0.0, taken - Screen.GetHeight() * 0.22) : taken;
+		}
 
 		double rowHeight = (sprites ? 66 : 46) * base * F("lfx_kf_height");
 		double textHeight = 34 * base * F("lfx_kf_textsize");
