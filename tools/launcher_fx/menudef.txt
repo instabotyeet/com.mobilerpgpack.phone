@@ -113,6 +113,7 @@ OptionMenu "LauncherEffectsMenu"
 	Submenu "Enemy HP bar...", "LauncherHpMenu"
 	Submenu "Killfeed...", "LauncherFeedMenu"
 	Submenu "Level stats...", "LauncherStatsMenu"
+	Submenu "3D minimap...", "LauncherMinimapMenu"
 	Submenu "Weapon wheel...", "LauncherWheelMenu"
 	Submenu "Wallhack...", "LauncherWallhackMenu"
 	StaticText " "
@@ -844,4 +845,166 @@ OptionValue "LauncherTrStyle"
 	0, "Flying streak"
 	1, "Beam"
 	2, "Dots"
+}
+
+OptionValue "LauncherMapStyle"
+{
+	0, "3D"
+	1, "Flat (classic)"
+	2, "Wireframe"
+	3, "Hologram"
+	4, "Neon"
+}
+
+OptionValue "LauncherMapPlace"
+{
+	0, "Top right"
+	1, "Top left"
+	2, "Bottom right"
+	3, "Bottom left"
+	4, "Top middle"
+}
+
+OptionValue "LauncherMapShape"
+{
+	0, "Square"
+	1, "Round"
+}
+
+OptionValue "LauncherMarkerShape"
+{
+	0, "3D arrow"
+	1, "Flat arrow"
+	2, "3D gem"
+	3, "Dot"
+}
+
+OptionValue "LauncherSpherePlace"
+{
+	0, "Around the map"
+	1, "Small ball beside it"
+}
+
+OptionMenu "LauncherMinimapMenu"
+{
+	Title "3D minimap"
+	Option "Minimap", "mm_on", "OnOff"
+	Option "Map type", "mm_style", "LauncherMapStyle"
+	StaticText " "
+	Submenu "Place and size...", "LauncherMapWindow"
+	Submenu "View and 3D...", "LauncherMapView"
+	Submenu "Walls and floors...", "LauncherMapWalls"
+	Submenu "Markers...", "LauncherMapMarks"
+	Submenu "3D sphere...", "LauncherMapSphere"
+	Submenu "Animation and RGB...", "LauncherMapAnim"
+}
+
+OptionMenu "LauncherMapWindow"
+{
+	Title "Place and size"
+	Option "Corner", "mm_position", "LauncherMapPlace"
+	Slider "Move sideways", "mm_x", -0.4, 0.5, 0.01, 2
+	Slider "Move up or down", "mm_y", 0.0, 0.6, 0.01, 2
+	Slider "Size", "mm_size", 0.15, 0.8, 0.01, 2
+	Option "Map shape and border (off = floating)", "mm_window", "OnOff"
+	Option "Background", "mm_background", "OnOff"
+	Option "Shape", "mm_shape", "LauncherMapShape"
+	Slider "HD smoothing (0 = off)", "mm_smooth", 0.0, 3.0, 0.1, 1
+	Slider "Whole map opacity", "mm_opacity", 0.1, 1.0, 0.05, 2
+	ColorPicker "Background", "mm_bgcolor"
+	Slider "Background opacity", "mm_bgalpha", 0.0, 1.0, 0.05, 2
+	Option "Border", "mm_border", "OnOff"
+	ColorPicker "Border colour", "mm_bordercolor"
+	Slider "Border width", "mm_borderwidth", 0.5, 8.0, 0.5, 1
+}
+
+OptionMenu "LauncherMapView"
+{
+	Title "View and 3D"
+	Slider "Zoom (smaller = closer)", "mm_zoom", 192.0, 3072.0, 64.0, 0
+	Option "Turn with player", "mm_rotate", "OnOff"
+	Slider "Tilt", "mm_tilt", 0.0, 75.0, 5.0, 0
+	Slider "Perspective", "mm_perspective", 0.0, 1.0, 0.05, 2
+	Slider "Wall height", "mm_wallheight", 0.0, 200.0, 4.0, 0
+	Slider "Ball bulge", "mm_globe", 0.0, 1.0, 0.05, 2
+	Slider "Lean when turning", "mm_sway", 0.0, 1.0, 0.05, 2
+}
+
+OptionMenu "LauncherMapWalls"
+{
+	Title "Walls and floors"
+	ColorPicker "Walls", "mm_wallcolor"
+	Slider "Wall opacity", "mm_wallalpha", 0.0, 1.0, 0.05, 2
+	Option "Top edge", "mm_edge", "OnOff"
+	ColorPicker "Edge colour", "mm_edgecolor"
+	Slider "Line width", "mm_edgewidth", 0.5, 6.0, 0.5, 1
+	ColorPicker "Steps", "mm_stepcolor"
+	ColorPicker "Doors", "mm_doorcolor"
+	ColorPicker "Exit", "mm_exitcolor"
+	StaticText " "
+	Option "Floors", "mm_floor", "OnOff"
+	ColorPicker "Floor colour", "mm_floorcolor"
+	Slider "Floor opacity", "mm_flooralpha", 0.0, 1.0, 0.05, 2
+	Slider "Higher is lighter", "mm_heightshade", 0.0, 1.0, 0.05, 2
+	Slider "Only near my height (0 = all)", "mm_heightrange", 0.0, 1024.0, 32.0, 0
+	Option "Show whole map at once", "mm_revealall", "OnOff"
+}
+
+OptionMenu "LauncherMapMarks"
+{
+	Title "Markers"
+	Option "Enemies", "mm_enemies", "OnOff"
+	Option "Enemy shape", "mm_enemystyle", "LauncherMarkerShape"
+	ColorPicker "Enemy colour", "mm_enemycolor"
+	Slider "Enemy size", "mm_enemysize", 0.3, 4.0, 0.05, 2
+	Slider "Enemy spin", "mm_enemyspin", 0.0, 3.0, 0.05, 2
+	Option "Enemy points where it looks", "mm_enemyface", "OnOff"
+	Slider "Enemy range", "mm_enemyrange", 256.0, 8192.0, 256.0, 0
+	Option "Items", "mm_items", "OnOff"
+	ColorPicker "Item colour", "mm_itemcolor"
+	Option "Keys", "mm_keys", "OnOff"
+	Slider "Dot size", "mm_dotsize", 0.5, 3.0, 0.1, 1
+	StaticText " "
+	StaticText "Me", 1
+	Option "My shape", "mm_arrowstyle", "LauncherMarkerShape"
+	ColorPicker "My colour", "mm_arrowcolor"
+	Slider "My size", "mm_arrowsize", 0.4, 4.0, 0.1, 1
+	Slider "Spin", "mm_arrowspin", 0.0, 3.0, 0.05, 2
+	Slider "Reacts to what I do", "mm_arrowreact", 0.0, 3.0, 0.1, 1
+	Option "Rings when moving", "mm_arrowripple", "OnOff"
+	Option "North mark", "mm_compass", "OnOff"
+}
+
+OptionMenu "LauncherMapSphere"
+{
+	Title "3D sphere"
+	Option "3D sphere", "mm_sphere", "OnOff"
+	Option "Where", "mm_sphere_place", "LauncherSpherePlace"
+	Slider "Size", "mm_sphere_size", 0.3, 1.8, 0.05, 2
+	Slider "Opacity", "mm_sphere_alpha", 0.1, 1.0, 0.05, 2
+	ColorPicker "Colour", "mm_sphere_color"
+	Option "RGB", "mm_rgbsphere", "OnOff"
+	Slider "Lines", "mm_sphere_lines", 3, 16, 1, 0
+	Slider "Line width", "mm_sphere_width", 0.5, 5.0, 0.1, 1
+	Slider "Spins by itself", "mm_sphere_spin", 0.0, 0.5, 0.01, 2
+	Option "Rolls when walking", "mm_sphere_roll", "OnOff"
+}
+
+OptionMenu "LauncherMapAnim"
+{
+	Title "Animation and RGB"
+	Option "Radar beam", "mm_sweep", "OnOff"
+	Slider "Beam speed", "mm_sweepspeed", 0.05, 2.0, 0.05, 2
+	Slider "Range rings", "mm_rings", 0, 6, 1, 0
+	Option "Scan lines", "mm_scanlines", "OnOff"
+	Option "Pulsing dots and exit", "mm_pulse", "OnOff"
+	Option "Moving border", "mm_borderspin", "OnOff"
+	StaticText " "
+	StaticText "RGB", 1
+	Option "RGB walls", "mm_rainbow", "OnOff"
+	Option "RGB floors", "mm_rgbfloor", "OnOff"
+	Option "RGB border, beam, rings", "mm_rgbborder", "OnOff"
+	Option "RGB arrow", "mm_rgbarrow", "OnOff"
+	Option "RGB sphere", "mm_rgbsphere", "OnOff"
+	Slider "RGB speed", "mm_rainbowspeed", 0.05, 2.0, 0.05, 2
 }
