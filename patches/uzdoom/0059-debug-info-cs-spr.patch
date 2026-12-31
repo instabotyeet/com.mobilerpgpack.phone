@@ -1,0 +1,366 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 422a01e..378c877 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -887,6 +887,7 @@ set (PCH_SOURCES
+ 	g_minimap.cpp
+ 	g_weaponwheel.cpp
+ 	g_csmodels.cpp
++	g_debuginfo.cpp
+ 	g_hub.cpp
+ 	g_level.cpp
+ 	gameconfigfile.cpp
+diff --git a/src/d_main.cpp b/src/d_main.cpp
+index 740e959..3c2fccd 100644
+--- a/src/d_main.cpp
++++ b/src/d_main.cpp
+@@ -37,6 +37,7 @@
+ 
+ #ifdef ANDROID
+ #include "SDL2/SDL_log.h"
++#include "g_debuginfo.h"
+ #endif
+ 
+ #include <math.h>
+@@ -57,6 +58,7 @@
+ #include "d_dehacked.h"
+ #include "d_event.h"
+ #include "d_main.h"
++#include "g_debuginfo.h"
+ #include "d_net.h"
+ #include "d_netinf.h"
+ #include "decallib.h"
+@@ -1171,6 +1173,7 @@ static void DrawOverlays()
+ 		M_Drawer ();
+ 	}
+ 	DrawRateStuff();
++	DrawDebugInfo();
+ 	DrawLightmapStatus();
+ 	if (!hud_toggled)
+ 		FStat::PrintStat (twod);
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index ce45901..49834db 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -649,10 +649,71 @@ namespace
+ 		return 3;
+ 	}
+ 
++	static TArray<int> Flashes;	// lumps of muzzle flash .spr files
++
++	// one frame of a GoldSrc sprite as a picture
++	class FSprFrame : public FImageSource
++	{
++		TArray<uint32_t> bgra;
++	public:
++		FSprFrame(TArray<uint32_t>&& pixels, int w, int h) : bgra(std::move(pixels))
++		{
++			Width = w;
++			Height = h;
++			bMasked = true;
++			bTranslucent = -1;
++			SourceLump = -1;
++			ImageID = ++NextID;
++		}
++		int CopyPixels(FBitmap* bmp, int conversion, int frame) override
++		{
++			for (int y = 0; y < Height; y++) memcpy(bmp->GetPixels() + y * bmp->GetPitch(), &bgra[y * Width], Width * 4);
++			return -1;
++		}
++	};
++
++	// "IDSP", version 2: header, palette, then the frames
++	static void LoadSpr(int lump, TArray<FTextureID>& out)
++	{
++		TArray<uint8_t> d;
++		if (!ReadWhole(lump, d)) return;
++		auto I32 = [&](size_t at) { int v = 0; if (at + 4 <= d.Size()) memcpy(&v, &d[at], 4); return v; };
++		if (d.Size() < 42 || memcmp(&d[0], "IDSP", 4) || I32(4) != 2) return;
++		const int format = I32(12), frames = I32(28);
++		const int colours = d[40] | (d[41] << 8);
++		const size_t palette = 42;
++		size_t at = palette + size_t(colours) * 3;
++		if (colours < 1 || colours > 256 || at > d.Size()) return;
++		for (int n = 0; n < frames && n < 32; n++)
++		{
++			if (I32(at) != 0) return;	// grouped frames: not used by flashes
++			const int w = I32(at + 12), h = I32(at + 16);
++			at += 20;
++			if (w < 1 || h < 1 || w > 512 || h > 512 || at + size_t(w) * h > d.Size()) return;
++			TArray<uint32_t> pixels(w * h, true);
++			for (int i = 0; i < w * h; i++)
++			{
++				const int c = d[at + i] < colours ? d[at + i] : 0;
++				const uint8_t* rgb = &d[palette + (format == 2 ? colours - 1 : c) * 3];
++				uint32_t a = 255;
++				if (format == 2) a = c;								// index is the opacity
++				else if (format == 3 && c == 255) a = 0;			// see-through index
++				else if (rgb[0] + rgb[1] + rgb[2] == 0) a = 0;		// black adds nothing
++				pixels[i] = (a << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
++			}
++			at += size_t(w) * h;
++			static int count = 0;
++			FStringf name("CSSPR%d", count++);
++			auto game = MakeGameTexture(new FImageTexture(new FSprFrame(std::move(pixels), w, h)), name.GetChars(), ETextureType::Override);
++			out.Push(TexMan.AddGameTexture(game, false));
++		}
++	}
++
+ 	static void Scan()
+ 	{
+ 		if (Lib.scanned) return;
+ 		Lib.scanned = true;
++		Lib.scanned = true;
+ 		for (int i = 0; i < fileSystem.GetNumEntries(); i++)
+ 		{
+ 			const char* full = fileSystem.GetFileFullName(i);
+@@ -665,6 +726,12 @@ namespace
+ 				Lib.sounds[BaseName(low)].Push(i);
+ 				continue;
+ 			}
++			if (low.Len() > 4 && !low.Right(4).Compare(".spr"))	// CS 1.6 muzzle flashes
++			{
++				const FString name = BaseName(low);
++				if (name.IndexOf("muzzle") >= 0 || name.IndexOf("flash") >= 0) Flashes.Push(i);
++				continue;
++			}
+ 			if (low.Len() <= 4 || low.Right(4).Compare(".mdl")) continue;
+ 			if (fileSystem.CheckNumForFullName(full) != i) continue;	// overridden by a later file
+ 			FString base = BaseName(low);
+@@ -2142,6 +2209,30 @@ static void ShotEffects(FHWModelRenderer* renderer, VSMatrix view, const float*
+ 			disc(size * 0.6f, col, alpha * 0.8f);
+ 			disc(size * 0.3f, core, alpha);
+ 		}
++		else if (Flashes.Size())	// the player's own CS 1.6 flash sprites, added light like in CS
++		{
++			static TMap<int, TArray<FTextureID>> loaded;
++			const int pick = int(FxNum("lfx_mf_spr", -1));
++			const int lump = Flashes[pick >= 0 ? pick % Flashes.Size() : FxHash(seed + 7) % Flashes.Size()];
++			auto frames = loaded.CheckKey(lump);
++			if (!frames) { frames = &loaded.Insert(lump, TArray<FTextureID>()); LoadSpr(lump, *frames); }
++			if (frames->Size())
++			{
++				FGameTexture* tex = TexMan.GetGameTexture((*frames)[min(int(age / life * frames->Size()), (int)frames->Size() - 1)]);
++				const float wide = size * 1.6f * FxNum("lfx_mf_sprsize", 1.f), high = wide * tex->GetDisplayHeight() / max(1.f, tex->GetDisplayWidth());
++				const float cs = cosf(spin), sn = sinf(spin);
++				auto at = [&](float x, float y) { return mid + right * (x * cs - y * sn) + up * (x * sn + y * cs); };
++				const FVector3 q[4] = { at(wide, high), at(-wide, high), at(-wide, -high), at(wide, -high) };
++				static const float uv[4][2] = { { 1, 0 }, { 0, 0 }, { 0, 1 }, { 1, 1 } };
++				const PalEntry white(255, 255, 255, 255);
++				state.EnableTexture(true);
++				state.SetRenderStyle(STYLE_Add);
++				state.SetMaterial(tex, UF_Texture, 0, CLAMP_XY, NO_TRANSLATION, -1, mo->GetClass());
++				FxDraw(state, q, uv, 4, FxNum("lfx_mf_sprtint", 0) > 0 ? col : white, alpha);
++				state.SetRenderStyle(STYLE_Translucent);
++				state.EnableTexture(false);
++			}
++		}
+ 		else
+ 		{
+ 			const FTextureID id = TexMan.CheckForTexture("graphics/lfx/muzzle.png", ETextureType::Any);
+diff --git a/src/g_debuginfo.cpp b/src/g_debuginfo.cpp
+new file mode 100644
+index 0000000..021c03d
+--- /dev/null
++++ b/src/g_debuginfo.cpp
+@@ -0,0 +1,190 @@
++// Android launcher: a small readout over the game (FPS, memory, resolution, temperature).
++#include <stdio.h>
++#include <string.h>
++#include <math.h>
++#include "c_cvars.h"
++#include "v_video.h"
++#include "v_draw.h"
++#include "v_font.h"
++#include "i_time.h"
++#include "zstring.h"
++#include "tarray.h"
++#include "g_debuginfo.h"
++#ifdef __ANDROID__
++#include <jni.h>
++#include <dlfcn.h>
++#endif
++#ifndef _WIN32
++#include <unistd.h>
++#endif
++
++#define DBG_CVAR(type, name, def) CVAR(type, name, def, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++DBG_CVAR(Bool, dbg_on, false)
++DBG_CVAR(Bool, dbg_fps, true)
++DBG_CVAR(Bool, dbg_ram, true)
++DBG_CVAR(Bool, dbg_free, true)
++DBG_CVAR(Bool, dbg_res, true)
++DBG_CVAR(Bool, dbg_temp, true)
++DBG_CVAR(Int, dbg_corner, 0)	// top left, top right, bottom left, bottom right
++DBG_CVAR(Float, dbg_x, 0.f)		// share of the screen, away from the corner
++DBG_CVAR(Float, dbg_y, 0.25f)
++DBG_CVAR(Float, dbg_size, 1.f)
++DBG_CVAR(Color, dbg_color, 0x40ff80)
++DBG_CVAR(Bool, dbg_rgb, false)
++DBG_CVAR(Float, dbg_rgbspeed, 1.f)
++DBG_CVAR(Float, dbg_alpha, 1.f)
++DBG_CVAR(Float, dbg_back, 0.45f)
++DBG_CVAR(Bool, dbg_oneline, false)
++
++// kilobytes, -1 when the system does not say
++static long MemInfo(const char* key)
++{
++	long value = -1;
++	if (FILE* f = fopen("/proc/meminfo", "r"))
++	{
++		char line[128];
++		const size_t len = strlen(key);
++		while (fgets(line, sizeof(line), f)) if (!strncmp(line, key, len)) { sscanf(line + len, "%ld", &value); break; }
++		fclose(f);
++	}
++	return value;
++}
++
++static long OwnMemory()
++{
++	long pages = -1;
++#ifndef _WIN32
++	if (FILE* f = fopen("/proc/self/statm", "r"))
++	{
++		long size = 0;
++		if (fscanf(f, "%ld %ld", &size, &pages) != 2) pages = -1;
++		fclose(f);
++	}
++	if (pages >= 0) return pages * (sysconf(_SC_PAGESIZE) / 1024);
++#endif
++	return -1;
++}
++
++// degrees Celsius of the battery, -1000 when unknown (asked of Android, which needs no permission)
++static float BatteryTemperature()
++{
++#ifdef __ANDROID__
++	typedef void* (*Getter)();
++	static Getter getEnv = nullptr, getActivity = nullptr;
++	static bool looked = false;
++	if (!looked)
++	{
++		looked = true;
++		const char* libs[] = { "libSDL3.so", "libSDL2.so" };
++		for (const char* lib : libs)
++		{
++			void* handle = dlopen(lib, RTLD_NOW);
++			if (!handle) continue;
++			getEnv = (Getter)dlsym(handle, "SDL_GetAndroidJNIEnv");
++			getActivity = (Getter)dlsym(handle, "SDL_GetAndroidActivity");
++			if (!getEnv) getEnv = (Getter)dlsym(handle, "SDL_AndroidGetJNIEnv");
++			if (!getActivity) getActivity = (Getter)dlsym(handle, "SDL_AndroidGetActivity");
++			if (getEnv && getActivity) break;
++		}
++	}
++	if (!getEnv || !getActivity) return -1000.f;
++	JNIEnv* env = (JNIEnv*)getEnv();
++	if (!env || env->PushLocalFrame(16) != 0) return -1000.f;
++	float result = -1000.f;
++	jobject activity = (jobject)getActivity();
++	if (activity)
++	{
++		jclass context = env->GetObjectClass(activity);
++		jclass filterClass = env->FindClass("android/content/IntentFilter");
++		jclass intentClass = env->FindClass("android/content/Intent");
++		if (context && filterClass && intentClass)
++		{
++			jmethodID make = env->GetMethodID(filterClass, "<init>", "(Ljava/lang/String;)V");
++			jmethodID reg = env->GetMethodID(context, "registerReceiver",
++				"(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;");
++			jmethodID extra = env->GetMethodID(intentClass, "getIntExtra", "(Ljava/lang/String;I)I");
++			if (make && reg && extra)
++			{
++				jobject filter = env->NewObject(filterClass, make, env->NewStringUTF("android.intent.action.BATTERY_CHANGED"));
++				jobject intent = filter ? env->CallObjectMethod(activity, reg, (jobject)nullptr, filter) : nullptr;
++				if (!env->ExceptionCheck() && intent)
++				{
++					const jint tenths = env->CallIntMethod(intent, extra, env->NewStringUTF("temperature"), (jint)-10000);
++					if (tenths > -10000) result = tenths / 10.f;
++				}
++			}
++		}
++	}
++	if (env->ExceptionCheck()) env->ExceptionClear();
++	env->PopLocalFrame(nullptr);
++	if (activity) env->DeleteLocalRef(activity);
++	return result;
++#else
++	return -1000.f;
++#endif
++}
++
++void DrawDebugInfo()
++{
++	if (!dbg_on) return;
++
++	static uint64_t since = 0, asked = 0;
++	static int frames = 0;
++	static float fps = 0.f, ms = 0.f, heat = -1000.f;
++	static long own = -1, freeMem = -1, total = -1;
++	const uint64_t now = I_msTime();
++	frames++;
++	if (now - since >= 500)
++	{
++		if (since) { fps = frames * 1000.f / (now - since); ms = fps > 0 ? 1000.f / fps : 0.f; }
++		since = now;
++		frames = 0;
++	}
++	if (!asked || now - asked >= 2000)
++	{
++		asked = now;
++		if (dbg_ram) own = OwnMemory();
++		if (dbg_free) { freeMem = MemInfo("MemAvailable:"); total = MemInfo("MemTotal:"); }
++		if (dbg_temp) heat = BatteryTemperature();
++	}
++
++	TArray<FString> lines;
++	FString line;
++	if (dbg_fps) { line.Format("FPS %.0f (%.1f ms)", fps, ms); lines.Push(line); }
++	if (dbg_ram) { if (own >= 0) line.Format("RAM %ld MB", own / 1024); else line = "RAM ?"; lines.Push(line); }
++	if (dbg_free) { if (freeMem >= 0) line.Format("FREE %ld / %ld MB", freeMem / 1024, total / 1024); else line = "FREE ?"; lines.Push(line); }
++	if (dbg_res) { line.Format("%d x %d", screen->GetWidth(), screen->GetHeight()); lines.Push(line); }
++	if (dbg_temp) { if (heat > -1000.f) line.Format("BATT %.1f C", heat); else line = "BATT ?"; lines.Push(line); }
++	if (!lines.Size()) return;
++	if (dbg_oneline)
++	{
++		FString all = lines[0];
++		for (unsigned i = 1; i < lines.Size(); i++) { all += "   "; all += lines[i]; }
++		lines.Clear();
++		lines.Push(all);
++	}
++
++	const double scale = max(1.0, screen->GetHeight() / 480.0) * clamp<float>(dbg_size, 0.3f, 4.f);
++	const double high = NewSmallFont->GetHeight() * scale;
++	double wide = 0;
++	for (auto& l : lines) wide = max(wide, NewSmallFont->StringWidth(l.GetChars()) * scale);
++	const double pad = 3 * scale, w = wide + pad * 2, h = high * lines.Size() + pad * 2;
++	const int corner = clamp<int>(dbg_corner, 0, 3);
++	double x = dbg_x * screen->GetWidth(), y = dbg_y * screen->GetHeight();
++	if (corner & 1) x = screen->GetWidth() - w - x;
++	if (corner & 2) y = screen->GetHeight() - h - y;
++
++	if (dbg_back > 0.f) Dim(twod, 0, clamp<float>(dbg_back, 0.f, 1.f), int(x), int(y), int(w), int(h));
++	for (unsigned i = 0; i < lines.Size(); i++)
++	{
++		uint32_t tint = 0xff000000 | (uint32_t)(int)dbg_color;
++		if (dbg_rgb)
++		{
++			const double hue = now * 0.002 * dbg_rgbspeed + i * 0.6;
++			const int r = int(128 + 127 * sin(hue)), g = int(128 + 127 * sin(hue + 2.094)), b = int(128 + 127 * sin(hue + 4.189));
++			tint = 0xff000000 | (r << 16) | (g << 8) | b;
++		}
++		DrawText(twod, NewSmallFont, CR_UNTRANSLATED, x + pad, y + pad + i * high, lines[i].GetChars(),
++			DTA_ScaleX, scale, DTA_ScaleY, scale, DTA_Color, tint, DTA_Alpha, (double)clamp<float>(dbg_alpha, 0.05f, 1.f), TAG_DONE);
++	}
++}
+diff --git a/src/g_debuginfo.h b/src/g_debuginfo.h
+new file mode 100644
+index 0000000..8292e30
+--- /dev/null
++++ b/src/g_debuginfo.h
+@@ -0,0 +1,4 @@
++#pragma once
++
++// Android launcher: FPS, memory, resolution and temperature over the game
++void DrawDebugInfo();
