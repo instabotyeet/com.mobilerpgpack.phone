@@ -111,6 +111,7 @@ class AssetExtractor : IAssetExtractor, KoinComponent {
 
     private companion object {
         private const val GAME_FILES_ASSETS_FOLDER = "game_files"
-        private const val ASSETS_CURRENT_VERSION = 76
+        private const val ASSETS_CURRENT_VERSION = 77
+        
     }
 }
