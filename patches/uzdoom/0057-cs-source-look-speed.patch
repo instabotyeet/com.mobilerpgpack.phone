@@ -1,0 +1,267 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index e38f306..ce45901 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -46,6 +46,10 @@ CVAR(Bool, csmodel_enable, true, CVAR_ARCHIVE)
+ CVAR(Bool, csmodel_auto, true, CVAR_ARCHIVE)		// pick a model by name for weapons nothing was chosen for
+ CVAR(Bool, csmodel_righthand, true, CVAR_ARCHIVE)
+ CVAR(Int, csmodel_skin, 0, CVAR_ARCHIVE)	// CS:S skin family: hands and watch
++CVAR(Int, csmodel_texsize, 512, CVAR_ARCHIVE)	// CS:S longest texture side, read at load
++CVAR(Int, csmodel_detail, 1, CVAR_ARCHIVE)		// CS:S mesh: 0 full, 1 medium, 2 low, read at load
++CVAR(Float, csmodel_shine, 0.6f, CVAR_ARCHIVE)	// CS:S $phong strength
++CVAR(Bool, csmodel_glass, true, CVAR_ARCHIVE)	// CS:S lenses
+ CVAR(Bool, csmodel_sounds, true, CVAR_ARCHIVE)
+ CVAR(Float, csmodel_fov, 90.f, CVAR_ARCHIVE)
+ CVAR(Bool, csmodel_silencer, false, CVAR_ARCHIVE)	// M4A1 and USP keep the silencer on
+@@ -159,7 +163,8 @@ namespace
+ 	struct Event { int frame; int event; FString options; };
+ 	struct Attachment { int bone; float org[3]; };
+ 	struct Seq { FString name; float fps; int frames, flags, blends, animindex, group; TArray<Event> events; };
+-	struct Surface { int first, count; FGameTexture* skin; bool additive; const uint8_t* pixels; int w, h; bool holes; bool hand; TArray<FGameTexture*> other = {}; };
++	struct Surface { int first, count; FGameTexture* skin; bool additive; const uint8_t* pixels; int w, h; bool holes; bool hand; TArray<FGameTexture*> other = {};
++		float tint[3] = { 1, 1, 1 }; float exponent = 0, boost = 0, alpha = 1; };	// CS:S shine and glass
+ 
+ 	struct Mat { float m[3][4]; };
+ 
+@@ -528,11 +533,44 @@ namespace
+ 			{
+ 				if (s.additive) { layered = true; continue; }
+ 				if (noHands && s.hand) continue;
++				if (s.alpha < 1.f) continue;	// glass comes after everything solid
+ 				// CS:S skin families; a part can be hidden in one and shown in another
+ 				FGameTexture* skin = s.other.Size() ? s.other[clamp<int>(csmodel_skin, 0, (int)s.other.Size() - 1)] : s.skin;
+ 				if (!skin) continue;
+ 				renderer->SetMaterial(skin, false, NO_TRANSLATION, lit);
++				// the shader reads a negative outline width as a shine exponent
++				const float shine = baseOnly ? 0.f : s.boost * clamp<float>(csmodel_shine, 0.f, 2.f);
++				FRenderState& fs = static_cast<FHWModelRenderer*>(renderer)->State();
++				if (shine > 0.f) fs.SetOutline(s.tint[0], s.tint[1], s.tint[2], -s.exponent, shine);
+ 				renderer->DrawElements(s.count, s.first * sizeof(unsigned int));
++				if (shine > 0.f) fs.SetOutline(0.f, 0.f, 0.f, 0.f, 0.f);
++			}
++			if (Source && csmodel_glass && !baseOnly)
++			{
++				FRenderState& state = static_cast<FHWModelRenderer*>(renderer)->State();
++				bool any = false;
++				for (auto& s : Surfaces)
++				{
++					if (s.alpha >= 1.f || (noHands && s.hand)) continue;
++					FGameTexture* skin = s.other.Size() ? s.other[clamp<int>(csmodel_skin, 0, (int)s.other.Size() - 1)] : s.skin;
++					if (!skin) continue;
++					if (!any)
++					{
++						any = true;
++						state.SetRenderStyle(STYLE_Translucent);
++						state.SetTextureMode(TM_NORMAL);
++						state.SetDepthMask(false);
++					}
++					state.SetColor(1.f, 1.f, 1.f, s.alpha);
++					renderer->SetMaterial(skin, false, NO_TRANSLATION, lit);
++					renderer->DrawElements(s.count, s.first * sizeof(unsigned int));
++				}
++				if (any)
++				{
++					state.SetDepthMask(true);
++					state.SetRenderStyle(STYLE_Normal);
++					state.SetColor(1.f, 1.f, 1.f, 1.f);
++				}
+ 			}
+ 			const float glow = clamp<float>(csmodel_glow, 0.f, 1.f);
+ 			if (!layered || glow <= 0.f || baseOnly) return;
+diff --git a/src/g_csmodels_source.inc b/src/g_csmodels_source.inc
+index 605277f..cd8f2db 100644
+--- a/src/g_csmodels_source.inc
++++ b/src/g_csmodels_source.inc
+@@ -7,8 +7,6 @@
+ 	TArray<int64_t> SrcAnims;	// one animdesc offset per sequence
+ 	bool Source = false;
+ 
+-	static constexpr int SrcTexLimit = 512;	// longest side kept, to spare a phone's memory
+-
+ 	static float SrcHalf(const Reader& r, int64_t at)
+ 	{
+ 		const unsigned h = (uint16_t)r.I16(at);
+@@ -231,7 +229,7 @@
+ 		bgra[3] = 255;
+ 	}
+ 
+-	// the biggest mip no larger than SrcTexLimit, as BGRA
++	// the biggest mip no larger than csmodel_texsize, as BGRA
+ 	static bool SrcVTF(const TArray<uint8_t>& file, TArray<uint8_t>& out, int& w, int& h)
+ 	{
+ 		Reader r{ file.Data(), file.Size() };
+@@ -265,7 +263,7 @@
+ 		if (data < 0) return false;
+ 
+ 		int mip = 0;
+-		while (mip < mips - 1 && max(fw >> mip, fh >> mip) > SrcTexLimit) mip++;
++		while (mip < mips - 1 && max(fw >> mip, fh >> mip) > clamp<int>(csmodel_texsize, 128, 2048)) mip++;
+ 		for (int m = mips - 1; m > mip; m--) data += size(format, max(1, fw >> m), max(1, fh >> m)) * frames * faces;
+ 		w = max(1, fw >> mip);
+ 		h = max(1, fh >> mip);
+@@ -377,7 +375,7 @@
+ 		return found ? *found : -1;
+ 	}
+ 
+-	struct SrcMat { FGameTexture* tex = nullptr; int w = 1, h = 1; bool holes = false; };
++	struct SrcMat { FGameTexture* tex = nullptr; int w = 1, h = 1; bool holes = false; float tint[3] = { 1, 1, 1 }; float exponent = 0, boost = 0, alpha = 1; };
+ 
+ 	static SrcMat SrcMaterial(int vmt)
+ 	{
+@@ -391,9 +389,11 @@
+ 		if (ReadWhole(vmt, raw))
+ 		{
+ 			FString text((const char*)raw.Data(), raw.Size());
+-			// glass, lens overlays and hidden watch parts: left out until translucency is done
++			// see-through parts use $alpha; at 0 they are hidden (spare watch faces)
+ 			const FString alpha = SrcKey(text, "$alpha");
+-			const bool faint = !SrcKey(text, "$translucent").Compare("1") && alpha.IsNotEmpty() && atof(alpha.GetChars()) < 0.5;
++			float see = 1.f;
++			if (!SrcKey(text, "$translucent").Compare("1") && alpha.IsNotEmpty()) see = clamp((float)atof(alpha.GetChars()), 0.f, 1.f);
++			const bool faint = see <= 0.f;
+ 			FString base = SrcKey(text, "$basetexture");
+ 			TArray<uint8_t> vtf, pixels;
+ 			int w = 0, h = 0;
+@@ -415,7 +415,17 @@
+ 				FStringf name("CSSRC:%d", vmt);
+ 				auto game = MakeGameTexture(new FImageTexture(new FSourceImage(std::move(pixels), w, h, holes)), name.GetChars(), ETextureType::Override);
+ 				TexMan.AddGameTexture(game, false);
+-				out = { game, w, h, holes };
++				out.tex = game; out.w = w; out.h = h; out.holes = holes; out.alpha = see;
++				if (!SrcKey(text, "$phong").Compare("1"))
++				{
++					const FString boost = SrcKey(text, "$phongboost"), power = SrcKey(text, "$phongexponent"), hue = SrcKey(text, "$phongtint");
++					out.boost = clamp(boost.IsEmpty() ? 1.f : (float)atof(boost.GetChars()), 0.f, 2.f);
++					out.exponent = clamp(power.IsEmpty() ? 12.f : (float)atof(power.GetChars()), 2.f, 64.f);
++					float c[3] = { 1, 1, 1 };
++					if (hue.IsNotEmpty() && sscanf(hue.GetChars(), " [ %f %f %f", &c[0], &c[1], &c[2]) != 3) c[0] = c[1] = c[2] = 1;
++					const float top = max(1.f, max(c[0], max(c[1], c[2])));
++					for (int k = 0; k < 3; k++) out.tint[k] = max(0.f, c[k] / top);
++				}
+ 			}
+ 		}
+ 		cache.Insert(vmt, out);
+@@ -485,6 +495,12 @@
+ 		made.Resize(source.Size());
+ 		for (auto& m : made) m = 0;
+ 
++		// Lower detail: vertices of one bone in the same small cell become one. Positions are
++		// shared per cell so that texture seams do not open.
++		const int detail = clamp<int>(csmodel_detail, 0, 2);
++		const float cell = detail == 2 ? 0.22f : 0.11f;
++		TMap<uint64_t, unsigned int> merged, spot;
++
+ 		for (int b = 0; b < numbodies; b++)
+ 		{
+ 			const int64_t body = bodyindex + b * 16, vbody = vtxbodies + b * 8;
+@@ -522,6 +538,7 @@
+ 				const int numgroups = clamp(x.I32(vmesh), 0, 64);
+ 				const int64_t groups = vmesh + x.I32(vmesh + 4);
+ 				const int first = Indices.Size();
++				merged.Clear();
+ 
+ 				for (int g = 0; g < numgroups; g++)
+ 				{
+@@ -559,16 +576,45 @@
+ 								weight[0] += 255 - sum;
+ 								out.SetBoneSelector(bone[0], bone[1], bone[2], 0);
+ 								out.SetBoneWeight(weight[0], weight[1], weight[2], 0);
+-								made[global] = Verts.Push(out) + 1;
+-								VertBones.Push(bone[0]);
++								uint64_t key = 0, place = 0;
++								bool reuse = false;
++								if (detail > 0)
++								{
++									auto grid = [&](float a) { return uint64_t(int(floorf(a / cell)) + 4096) & 0x1fff; };
++									place = grid(out.x) | grid(out.y) << 13 | grid(out.z) << 26 | (uint64_t)bone[0] << 39;
++									const uint64_t side = (v.F32(s + 28) < 0) | (v.F32(s + 32) < 0) << 1 | (v.F32(s + 36) < 0) << 2;
++									const uint64_t uv = (uint64_t(int(floorf(v.F32(s + 40) * 64))) & 0x7f) | (uint64_t(int(floorf(v.F32(s + 44) * 64))) & 0x7f) << 7;
++									key = place | side << 47 | uv << 50;
++									if (auto old = merged.CheckKey(key)) { made[global] = *old + 1; reuse = true; }
++									else if (auto first_ = spot.CheckKey(place)) { out.x = Verts[*first_].x; out.y = Verts[*first_].y; out.z = Verts[*first_].z; }
++								}
++								if (!reuse)
++								{
++									made[global] = Verts.Push(out) + 1;
++									VertBones.Push(bone[0]);
++									if (detail > 0)
++									{
++										merged.Insert(key, made[global] - 1);
++										if (!spot.CheckKey(place)) spot.Insert(place, made[global] - 1);
++									}
++								}
+ 							}
+ 							tri[c] = made[global] - 1;
+ 						}
+-						if (ok) for (int c = 0; c < 3; c++) Indices.Push(tri[c]);
++						// merged corners leave triangles with no area
++						if (ok && tri[0] != tri[1] && tri[1] != tri[2] && tri[0] != tri[2]) for (int c = 0; c < 3; c++) Indices.Push(tri[c]);
+ 					}
+ 				}
+ 				if ((int)Indices.Size() > first)
+ 					Surfaces.Push({ first, (int)Indices.Size() - first, normal, false, nullptr, tx.mat.w, tx.mat.h, tx.mat.holes, tx.hand, other });
++				if ((int)Indices.Size() > first)
++				{
++					Surface& made_ = Surfaces.Last();
++					for (int k = 0; k < 3; k++) made_.tint[k] = tx.mat.tint[k];
++					made_.exponent = tx.mat.exponent;
++					made_.boost = tx.mat.boost;
++					made_.alpha = tx.mat.alpha;
++				}
+ 			}
+ 		}
+ 		NumVerts = Verts.Size();
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index 9e63469..9656016 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -3453,6 +3453,20 @@ OptionMenu "BloomBlurOptions" protected
+ 	Slider "Smoothness (most samples)",     "r_motionblur_quality", 8, 48, 4, 0
+ }
+ 
++OptionValue "CSSDetail"
++{
++	0, "Full"
++	1, "Medium"
++	2, "Low"
++}
++
++OptionValue "CSSTexSize"
++{
++	256, "256 (fastest)"
++	512, "512"
++	1024, "1024"
++}
++
+ OptionMenu "CSModelOptions" protected
+ {
+ 	Title "CS 1.6 MODELS"
+@@ -3463,6 +3477,11 @@ OptionMenu "CSModelOptions" protected
+ 	Slider "Skin glow and flashes",         "csmodel_glow", 0, 1, 0.1, 1
+ 	Option "Auto pick by weapon name",      "csmodel_auto", "OnOff"
+ 	Slider "CS:S hand and watch skin",      "csmodel_skin", 0, 3, 1, 0
++	StaticText "CS:S detail and textures apply after a restart", 1
++	Option "CS:S model detail",             "csmodel_detail", "CSSDetail"
++	Option "CS:S texture size",             "csmodel_texsize", "CSSTexSize"
++	Slider "CS:S metal shine",              "csmodel_shine", 0, 2, 0.1, 1
++	Option "CS:S glass lenses",             "csmodel_glass", "OnOff"
+ 	StaticText " "
+ 	StaticText "Enemies (needs a player model)", 1
+ 	Option "CS player in third person/top down", "csmodel_player_auto", "OnOff"
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index 442284a..b08baf0 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -1356,6 +1356,12 @@ void main()
+ 		if (uRealI.w > 0.5) frag = applyReal(frag, material);
+ 		if (uNeonA.x > 0.0) frag = applyNeon(frag, material);
+ 		if (uPudA.x > 0.5) frag = applyPuddle(frag);
++		if (uOutlineA.w < 0.0)	// CS:S model shine: a highlight where the surface faces the eye
++		{
++			float facing = abs(dot(normalize(vWorldNormal.xyz), normalize(uCameraPos.xyz - pixelpos.xyz)));
++			float lum = dot(frag.rgb, vec3(0.333));
++			frag.rgb += uOutlineA.rgb * pow(facing, -uOutlineA.w) * uOutlineB.x * (0.06 + lum * 0.5);
++		}
+ 		if (uOutlineB.y > 0.0) frag.rgb = max(frag.rgb, material.Base.rgb * uOutlineB.y);	// seen in the dark
+ 		if (uMistE.x > 0.5) frag = applyMist(frag);
+ 		if (uOutlineB.z != 0.0 || uOutlineB.w != 0.0) frag.rgb = uOutlineA.rgb;	// a model's silhouette
