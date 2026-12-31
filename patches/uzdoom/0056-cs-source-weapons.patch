@@ -1,0 +1,775 @@
+diff --git a/src/g_csmodels.cpp b/src/g_csmodels.cpp
+index c10b1be..e38f306 100644
+--- a/src/g_csmodels.cpp
++++ b/src/g_csmodels.cpp
+@@ -45,6 +45,7 @@
+ CVAR(Bool, csmodel_enable, true, CVAR_ARCHIVE)
+ CVAR(Bool, csmodel_auto, true, CVAR_ARCHIVE)		// pick a model by name for weapons nothing was chosen for
+ CVAR(Bool, csmodel_righthand, true, CVAR_ARCHIVE)
++CVAR(Int, csmodel_skin, 0, CVAR_ARCHIVE)	// CS:S skin family: hands and watch
+ CVAR(Bool, csmodel_sounds, true, CVAR_ARCHIVE)
+ CVAR(Float, csmodel_fov, 90.f, CVAR_ARCHIVE)
+ CVAR(Bool, csmodel_silencer, false, CVAR_ARCHIVE)	// M4A1 and USP keep the silencer on
+@@ -158,7 +159,7 @@ namespace
+ 	struct Event { int frame; int event; FString options; };
+ 	struct Attachment { int bone; float org[3]; };
+ 	struct Seq { FString name; float fps; int frames, flags, blends, animindex, group; TArray<Event> events; };
+-	struct Surface { int first, count; FGameTexture* skin; bool additive; const uint8_t* pixels; int w, h; bool holes; bool hand; };
++	struct Surface { int first, count; FGameTexture* skin; bool additive; const uint8_t* pixels; int w, h; bool holes; bool hand; TArray<FGameTexture*> other = {}; };
+ 
+ 	struct Mat { float m[3][4]; };
+ 
+@@ -230,6 +231,8 @@ namespace
+ 		int NumVerts = 0;
+ 		bool GeometryDone = false;
+ 
++#include "g_csmodels_source.inc"
++
+ 		// FModel, the parts nothing here goes through
+ 		bool Load(const char*, int, const char*, int) override { return true; }
+ 		int FindFrame(const char*, bool) override { return 0; }
+@@ -248,7 +251,14 @@ namespace
+ 			Lump = lump;
+ 			if (!ReadWhole(lump, File)) return false;
+ 			Reader r{ File.Data(), File.Size() };
+-			if (File.Size() < 244 || memcmp(File.Data(), "IDST", 4) || r.I32(4) != 10) return false;
++			if (File.Size() < 244 || memcmp(File.Data(), "IDST", 4)) return false;
++			if (r.I32(4) >= 44 && r.I32(4) <= 49)
++			{
++				const bool ok = ParseSource(path);
++				File.Reset();
++				return ok;
++			}
++			if (r.I32(4) != 10) return false;
+ 
+ 			int numbones = r.I32(140), boneindex = r.I32(144);
+ 			int numseq = r.I32(164), seqindex = r.I32(168), numgroups = r.I32(172);
+@@ -330,6 +340,7 @@ namespace
+ 		void LoadGeometry()
+ 		{
+ 			Need();
++			if (Source) { LoadSourceGeometry(); return; }
+ 			Reader r{ File.Data(), File.Size() };
+ 			TArray<uint8_t> texfile;
+ 			Reader tr = r;
+@@ -440,6 +451,7 @@ namespace
+ 
+ 		void BonePose(int seq, int bone, double frame, Quat& q, float* pos) const
+ 		{
++			if (Source) { SourcePose(seq, bone, frame, q, pos); return; }
+ 			const Seq& s = Seqs[seq];
+ 			const Bone& b = Bones[bone];
+ 			const TArray<uint8_t>& src = (s.group > 0 && s.group < (int)Groups.Size()) ? Groups[s.group] : File;
+@@ -494,7 +506,8 @@ namespace
+ 					for (unsigned j = 0; j < body->Bones.Size(); j++)
+ 						if (!body->Bones[j].name.CompareNoCase(b.name)) { world[i] = (*bodyPose)[j]; break; }
+ 				}
+-				const Mat& w = world[i];
++				// Source vertices are in model space: take them into the bone first
++				const Mat w = Source ? Concat(world[i], Src[i].toBone) : world[i];
+ 				float gl[16] = {
+ 					w.m[0][0], w.m[1][0], w.m[2][0], 0,
+ 					w.m[0][1], w.m[1][1], w.m[2][1], 0,
+@@ -515,7 +528,10 @@ namespace
+ 			{
+ 				if (s.additive) { layered = true; continue; }
+ 				if (noHands && s.hand) continue;
+-				renderer->SetMaterial(s.skin, false, NO_TRANSLATION, lit);
++				// CS:S skin families; a part can be hidden in one and shown in another
++				FGameTexture* skin = s.other.Size() ? s.other[clamp<int>(csmodel_skin, 0, (int)s.other.Size() - 1)] : s.skin;
++				if (!skin) continue;
++				renderer->SetMaterial(skin, false, NO_TRANSLATION, lit);
+ 				renderer->DrawElements(s.count, s.first * sizeof(unsigned int));
+ 			}
+ 			const float glow = clamp<float>(csmodel_glow, 0.f, 1.f);
+@@ -576,6 +592,11 @@ namespace
+ 	{
+ 		FString n = BaseName(m->mFileName);
+ 		if (n.Len() > 2 && n[1] == '_') n = n.Mid(2);
++		// CS:S puts the class in front: v_mach_m249para, v_rif_ak47
++		for (const char* cls : { "rif_", "mach_", "smg_", "pist_", "snip_", "shot_", "eq_" })
++			if (!n.Left((int)strlen(cls)).Compare(cls)) { n = n.Mid((int)strlen(cls)); break; }
++		if (!n.Compare("m249para")) n = "m249";
++		if (!n.Left(6).Compare("knife_")) n = "knife";
+ 		return n;
+ 	}
+ 
+@@ -746,6 +767,20 @@ namespace
+ 	{
+ 		auto p = Lib.sounds.CheckKey(BaseName(file));
+ 		if (!p || !p->Size()) return -1;
++		if (m->Source)
++		{
++			FString want = file;
++			want.ToLower();
++			want.Substitute("\\", "/");
++			while (want.Len() && (want[0] == ')' || want[0] == '*' || want[0] == '^')) want = want.Mid(1);
++			want = FString("sound/") + want;
++			for (int i = (int)p->Size() - 1; i >= 0; i--)
++			{
++				FString have = fileSystem.GetFileFullName((*p)[i]);
++				have.ToLower();
++				if (have.Len() >= want.Len() && !have.Mid(have.Len() - want.Len()).Compare(want)) return (*p)[i];
++			}
++		}
+ 		FString pack = Folder(m->mFileName);
+ 		if (pack.Len() > 1) pack = Folder(pack.Left(pack.Len() - 1));	// above models/
+ 		if (pack.Len() > 0)
+@@ -925,7 +960,7 @@ namespace
+ 		Start(found[W.shots++ % found.Size()]);
+ 	}
+ 
+-	static void StartReload()
++	static void StartReload(bool empty = false)
+ 	{
+ 		int begin = W.model->Find("start_reload"), insert = W.model->Find("insert"), after = W.model->Find("after_reload");
+ 		if (begin >= 0 && insert >= 0)		// shell by shell
+@@ -936,6 +971,7 @@ namespace
+ 			return;
+ 		}
+ 		int i = W.model->Find("reload");
++		if (W.model->Source && empty) i = W.model->Find("reload_empty");
+ 		if (i < 0) i = Pick("reload");
+ 		if (i >= 0) { W.queue.Clear(); Start(i); }
+ 	}
+@@ -1053,7 +1089,7 @@ namespace
+ 				gun->IntVar("kind") = kind;
+ 				int r = -1;
+ 				for (unsigned s = 0; s < m->Seqs.Size() && r < 0; s++) if (m->Seqs[s].name.IndexOf("reload") >= 0 && m->Seqs[s].name.IndexOf("glock") < 0) r = s;
+-				gun->IntVar("reloadtics") = r < 0 ? 70 : clamp(int(m->Seqs[r].frames / m->Seqs[r].fps * TICRATE), 20, 175);
++				gun->IntVar("reloadtics") = r < 0 ? 70 : clamp(int(m->Seqs[r].frames / m->Seqs[r].fps * TICRATE), 20, m->Source ? 245 : 175);
+ 				gun->SetTag(PackName(m).GetChars());
+ 				if (!first && kind == 3) first = gun;
+ 				guns.Push(gun);
+@@ -1754,9 +1790,12 @@ bool CSModels_MuteWeaponSound(AActor* actor)
+ bool CSModels_Inspect()
+ {
+ 	if (!csmodel_enable || gamestate != GS_LEVEL || !W.model || !CSModels_WeaponActive(&players[consoleplayer])) return false;
+-	int i = W.model->Containing("inspect");
+-	if (i < 0) i = W.model->Containing("lookat");
+-	if (i >= 0 && W.idle) { W.queue.Clear(); Start(i); }
++	// packs with several take turns
++	TArray<int> looks;
++	for (unsigned s = 0; s < W.model->Seqs.Size(); s++)
++		if (W.model->Seqs[s].name.IndexOf("inspect") >= 0 || W.model->Seqs[s].name.IndexOf("lookat") >= 0) looks.Push(s);
++	static unsigned turn = 0;
++	if (looks.Size() && W.idle) { W.queue.Clear(); Start(looks[turn++ % looks.Size()]); }
+ 	return true;
+ }
+ 
+@@ -1828,7 +1867,10 @@ void CSModels_Tick()
+ 	}
+ 	else if (((reload && !W.lastReload && !IsArsenal(weapon)) || (entered && state == weapon->FindState(NAME_Reload))) && !Reloading())
+ 	{
+-		StartReload();
++		// the arsenal counts what has left the magazine
++		static const int Mags[] = { 0, 12, 30, 30, 10, 100, 8, 0 };
++		const int mag = IsArsenal(weapon) ? Mags[clamp(KindOf(W.model), 0, 7)] : 0;
++		StartReload(mag > 0 ? weapon->IntVar("spent") >= mag : ammo == 0);
+ 	}
+ 	else if (Finished())
+ 	{
+@@ -2093,7 +2135,8 @@ void CSModels_DrawWeapon(FHWModelRenderer* renderer, DPSprite* psp, double ticfr
+ 
+ 	// The renderer's view space: x right, y up, -z ahead. The model: x ahead, y left, z up.
+ 	// CS stores view models left handed and mirrors them for the right hand.
+-	const float hand = csmodel_righthand ? 1.f : -1.f;
++	// GoldSrc guns are built left handed, CS:S customs usually right handed
++	const float hand = (csmodel_righthand ? 1.f : -1.f) * (W.model->Source ? -1.f : 1.f);
+ 	const double fov = clamp<double>(csmodel_fov, 40., 140.);
+ 	const float spread = float(tan(player->DesiredFOV * (M_PI / 360.)) / tan(fov * (M_PI / 360.)));
+ 	const float scale = 2.f * clamp<float>(csmodel_scale, 0.2f, 3.f);	// only moves it off the near plane
+diff --git a/src/g_csmodels_source.inc b/src/g_csmodels_source.inc
+new file mode 100644
+index 0000000..605277f
+--- /dev/null
++++ b/src/g_csmodels_source.inc
+@@ -0,0 +1,576 @@
++// Counter-Strike: Source models (MDL 44-49 + VVD + VTX + VMT + VTF).
++// Included inside class FCSModel. Phase 1: base textures and $color2 only.
++// Vertices are stored in model space, so every skin matrix is world * poseToBone.
++
++	struct SrcBone { float pos[3], quat[4], rot[3], posscale[3], rotscale[3]; Mat toBone; };
++	TArray<SrcBone> Src;
++	TArray<int64_t> SrcAnims;	// one animdesc offset per sequence
++	bool Source = false;
++
++	static constexpr int SrcTexLimit = 512;	// longest side kept, to spare a phone's memory
++
++	static float SrcHalf(const Reader& r, int64_t at)
++	{
++		const unsigned h = (uint16_t)r.I16(at);
++		const int e = (h >> 10) & 31;
++		const unsigned m = h & 1023;
++		float v = e == 0 ? ldexpf((float)m, -24) : e == 31 ? 0.f : ldexpf((float)(m | 1024), e - 25);
++		return (h & 0x8000) ? -v : v;
++	}
++
++	static FString SrcString(const Reader& r, int64_t at)
++	{
++		char buf[256] = {};
++		for (int i = 0; i < 255 && r.Has(at + i, 1); i++) if (!(buf[i] = (char)r.U8(at + i))) break;
++		return FString(buf);
++	}
++
++	static int SrcSibling(const FString& path, const char* ext)
++	{
++		return fileSystem.CheckNumForFullName((path.Left(path.Len() - 4) + ext).GetChars());
++	}
++
++	bool ParseSource(const FString& path)
++	{
++		Reader r{ File.Data(), File.Size() };
++		if (File.Size() < 408 || SrcSibling(path, ".vvd") < 0) return false;
++		const int numbones = r.I32(156), boneindex = r.I32(160);
++		const int numanim = r.I32(180), animindex = r.I32(184);
++		const int numseq = r.I32(188), seqindex = r.I32(192);
++		if (numbones <= 0 || numbones > 256 || numseq <= 0 || numseq > 1024 || numanim <= 0) return false;
++		if (!r.Has(boneindex, (int64_t)numbones * 216) || !r.Has(seqindex, (int64_t)numseq * 212) || !r.Has(animindex, (int64_t)numanim * 100)) return false;
++		Source = true;
++
++		for (int i = 0; i < numbones; i++)
++		{
++			const int64_t at = boneindex + i * 216;
++			Bone b = {};
++			b.name = SrcString(r, at + r.I32(at));
++			b.parent = r.I32(at + 4);
++			if (b.parent >= i) b.parent = -1;
++			Bones.Push(b);
++			SrcBone s;
++			for (int k = 0; k < 3; k++)
++			{
++				s.pos[k] = r.F32(at + 32 + k * 4);
++				s.rot[k] = r.F32(at + 60 + k * 4);
++				s.posscale[k] = r.F32(at + 72 + k * 4);
++				s.rotscale[k] = r.F32(at + 84 + k * 4);
++			}
++			for (int k = 0; k < 4; k++) s.quat[k] = r.F32(at + 44 + k * 4);
++			for (int row = 0; row < 3; row++)
++				for (int col = 0; col < 4; col++) s.toBone.m[row][col] = r.F32(at + 96 + (row * 4 + col) * 4);
++			Src.Push(s);
++		}
++
++		for (int i = 0; i < numseq; i++)
++		{
++			const int64_t at = seqindex + i * 212;
++			Seq s = {};
++			s.name = SrcString(r, at + r.I32(at + 4));
++			s.name.ToLower();
++			s.flags = r.I32(at + 12);
++			int anim = r.I16(at + r.I32(at + 60));
++			if (anim < 0 || anim >= numanim) anim = 0;
++			const int64_t desc = animindex + anim * 100;
++			s.fps = r.F32(desc + 8);
++			if (s.fps <= 0) s.fps = 30;
++			s.frames = clamp(r.I32(desc + 16), 1, 100000);
++			s.blends = 1;
++			const int numevents = r.I32(at + 24), eventindex = r.I32(at + 28);
++			for (int e = 0; e < numevents && e < 64 && r.Has(at + eventindex + e * 80, 80); e++)
++			{
++				const int64_t ea = at + eventindex + e * 80;
++				s.events.Push({ int(r.F32(ea) * (s.frames - 1)), r.I32(ea + 4), r.Name(ea + 12, 64) });
++			}
++			Seqs.Push(s);
++			SrcAnims.Push(desc);
++		}
++
++		// player models need hit boxes and blends this loader does not do yet
++		if (Containing("run") >= 0 && Containing("walk") >= 0) return false;
++
++		const int numattach = r.I32(240), attachindex = r.I32(244);
++		for (int i = 0; i < numattach && i < 64 && r.Has(attachindex + i * 92, 92); i++)
++		{
++			const int64_t at = attachindex + i * 92;
++			const int bone = r.I32(at + 8);
++			if (bone >= 0 && bone < numbones) Attachments.Push({ bone, { r.F32(at + 24), r.F32(at + 40), r.F32(at + 56) } });
++		}
++		return true;
++	}
++
++	void SourcePose(int seq, int bone, double frame, Quat& q, float* pos) const
++	{
++		Reader r{ File.Data(), File.Size() };
++		const Seq& s = Seqs[seq];
++		const SrcBone& b = Src[bone];
++		const int64_t desc = SrcAnims[seq];
++		const int flags = r.I32(desc + 12);
++		const bool delta = !!(flags & 0x04);
++
++		q = { b.quat[0], b.quat[1], b.quat[2], b.quat[3] };
++		for (int k = 0; k < 3; k++) pos[k] = b.pos[k];
++
++		int f = clamp((int)frame, 0, s.frames - 1);
++		const float t = (float)clamp(frame - f, 0., 1.);
++		int block = r.I32(desc + 52);
++		int64_t data = r.I32(desc + 56);
++		const int sectionframes = r.I32(desc + 84);
++		if (sectionframes > 0)
++		{
++			int section;
++			if (s.frames > sectionframes && f == s.frames - 1) { section = s.frames / sectionframes + 1; f = 0; }
++			else { section = f / sectionframes; f -= section * sectionframes; }
++			const int64_t entry = desc + r.I32(desc + 80) + section * 8;
++			block = r.I32(entry);
++			data = r.I32(entry + 4);
++		}
++		if (block != 0 || (flags & 0x40)) return;	// external blocks and frame animations: keep the bind pose
++
++		int64_t at = desc + data;
++		for (int guard = 0; guard < 512 && r.Has(at, 4); guard++)
++		{
++			const int which = r.U8(at), what = r.U8(at + 1), next = r.I16(at + 2);
++			if (which == bone)
++			{
++				int64_t p = at + 4;
++				if (what & 0x02)		// 48 bit rotation
++				{
++					const unsigned z = (uint16_t)r.I16(p + 4);
++					q.x = ((uint16_t)r.I16(p) - 32768) / 32768.f;
++					q.y = ((uint16_t)r.I16(p + 2) - 32768) / 32768.f;
++					q.z = ((int)(z & 0x7fff) - 16384) / 16384.f;
++					q.w = sqrtf(max(0.f, 1.f - q.x * q.x - q.y * q.y - q.z * q.z));
++					if (z & 0x8000) q.w = -q.w;
++					p += 6;
++				}
++				else if (what & 0x20)	// 64 bit rotation
++				{
++					const uint64_t v = (uint64_t)(uint32_t)r.I32(p) | (uint64_t)(uint32_t)r.I32(p + 4) << 32;
++					q.x = ((int)(v & 0x1fffff) - 1048576) / 1048576.5f;
++					q.y = ((int)((v >> 21) & 0x1fffff) - 1048576) / 1048576.5f;
++					q.z = ((int)((v >> 42) & 0x1fffff) - 1048576) / 1048576.5f;
++					q.w = sqrtf(max(0.f, 1.f - q.x * q.x - q.y * q.y - q.z * q.z));
++					if (v >> 63) q.w = -q.w;
++					p += 8;
++				}
++				if (what & 0x01)		// fixed position
++				{
++					for (int k = 0; k < 3; k++) pos[k] = SrcHalf(r, p + k * 2);
++					p += 6;
++				}
++				const int64_t rotv = p;
++				const int64_t posv = p + ((what & 0x08) ? 6 : 0);
++				if (what & 0x08)		// compressed rotation track
++				{
++					float a0[3], a1[3];
++					for (int k = 0; k < 3; k++)
++					{
++						const int off = r.I16(rotv + k * 2);
++						a0[k] = a1[k] = delta ? 0.f : b.rot[k];
++						if (off > 0)
++						{
++							a0[k] += AnimValue(r, rotv + off, f) * b.rotscale[k];
++							a1[k] += AnimValue(r, rotv + off, f + 1) * b.rotscale[k];
++						}
++					}
++					q = Mix(FromAngles(a0[0], a0[1], a0[2]), FromAngles(a1[0], a1[1], a1[2]), t);
++				}
++				if (what & 0x04)		// compressed position track
++				{
++					for (int k = 0; k < 3; k++)
++					{
++						const int off = r.I16(posv + k * 2);
++						const float base = delta ? 0.f : b.pos[k];
++						float a = base, c = base;
++						if (off > 0)
++						{
++							a += AnimValue(r, posv + off, f) * b.posscale[k];
++							c += AnimValue(r, posv + off, f + 1) * b.posscale[k];
++						}
++						pos[k] = a + (c - a) * t;
++					}
++				}
++				return;
++			}
++			if (next == 0) break;
++			at += next;
++		}
++	}
++
++	// ---------------- textures ----------------
++
++	class FSourceImage : public FImageSource
++	{
++		TArray<uint8_t> mBGRA;	// kept until the program ends
++		bool mHoles;
++	public:
++		FSourceImage(TArray<uint8_t>&& px, int w, int h, bool holes) : FImageSource(), mBGRA(std::move(px)), mHoles(holes)
++		{
++			Width = w;
++			Height = h;
++			bMasked = holes;
++			bTranslucent = 0;
++			SourceLump = -1;
++			ImageID = ++NextID;
++		}
++		int CopyPixels(FBitmap* bmp, int conversion, int frame) override
++		{
++			for (int y = 0; y < Height; y++)
++				memcpy(bmp->GetPixels() + y * bmp->GetPitch(), mBGRA.Data() + (size_t)y * Width * 4, (size_t)Width * 4);
++			return mHoles ? -1 : 0;
++		}
++	};
++
++	static void SrcRGB565(unsigned c, uint8_t* bgra)
++	{
++		bgra[2] = uint8_t(((c >> 11) & 31) * 255 / 31);
++		bgra[1] = uint8_t(((c >> 5) & 63) * 255 / 63);
++		bgra[0] = uint8_t((c & 31) * 255 / 31);
++		bgra[3] = 255;
++	}
++
++	// the biggest mip no larger than SrcTexLimit, as BGRA
++	static bool SrcVTF(const TArray<uint8_t>& file, TArray<uint8_t>& out, int& w, int& h)
++	{
++		Reader r{ file.Data(), file.Size() };
++		if (file.Size() < 64 || memcmp(file.Data(), "VTF\0", 4)) return false;
++		const int minor = r.I32(8), headersize = r.I32(12);
++		const int fw = (uint16_t)r.I16(16), fh = (uint16_t)r.I16(18);
++		const int flags = r.I32(20), frames = max(1, (int)(uint16_t)r.I16(24));
++		const int format = r.I32(52), mips = r.U8(56);
++		const int lowformat = r.I32(57), loww = r.U8(61), lowh = r.U8(62);
++		const int faces = (flags & 0x4000) ? 6 : 1;
++		if (fw <= 0 || fh <= 0 || fw > 8192 || fh > 8192 || mips <= 0 || mips > 16) return false;
++
++		auto size = [](int f, int sw, int sh) -> int64_t
++		{
++			if (f == 13 || f == 20) return (int64_t)max(1, (sw + 3) / 4) * max(1, (sh + 3) / 4) * 8;
++			if (f == 14 || f == 15) return (int64_t)max(1, (sw + 3) / 4) * max(1, (sh + 3) / 4) * 16;
++			if (f == 0 || f == 12) return (int64_t)sw * sh * 4;
++			if (f == 2 || f == 3) return (int64_t)sw * sh * 3;
++			return -1;
++		};
++		if (size(format, 4, 4) < 0) return false;
++
++		int64_t data = -1;
++		if (minor >= 3)
++		{
++			const int count = r.I32(68);
++			for (int i = 0; i < count && i < 32; i++)
++				if (r.U8(80 + i * 8) == 0x30 && !r.U8(81 + i * 8)) data = r.I32(84 + i * 8);
++		}
++		else data = headersize + (lowformat >= 0 && loww && lowh ? size(13, loww, lowh) : 0);
++		if (data < 0) return false;
++
++		int mip = 0;
++		while (mip < mips - 1 && max(fw >> mip, fh >> mip) > SrcTexLimit) mip++;
++		for (int m = mips - 1; m > mip; m--) data += size(format, max(1, fw >> m), max(1, fh >> m)) * frames * faces;
++		w = max(1, fw >> mip);
++		h = max(1, fh >> mip);
++		if (!r.Has(data, size(format, w, h))) return false;
++		const uint8_t* src = file.Data() + data;
++		out.Resize((unsigned)(w * h * 4));
++
++		if (format == 13 || format == 14 || format == 15 || format == 20)
++		{
++			const bool dxt1 = format == 13 || format == 20;
++			for (int by = 0; by < (h + 3) / 4; by++)
++				for (int bx = 0; bx < (w + 3) / 4; bx++, src += dxt1 ? 8 : 16)
++				{
++					const uint8_t* cb = src + (dxt1 ? 0 : 8);
++					const unsigned c0 = cb[0] | cb[1] << 8, c1 = cb[2] | cb[3] << 8;
++					uint8_t pal[4][4];
++					SrcRGB565(c0, pal[0]);
++					SrcRGB565(c1, pal[1]);
++					const bool three = dxt1 && c0 <= c1;
++					for (int k = 0; k < 3; k++)
++					{
++						pal[2][k] = uint8_t(three ? (pal[0][k] + pal[1][k]) / 2 : (2 * pal[0][k] + pal[1][k]) / 3);
++						pal[3][k] = uint8_t(three ? 0 : (pal[0][k] + 2 * pal[1][k]) / 3);
++					}
++					pal[2][3] = 255;
++					pal[3][3] = three ? 0 : 255;
++					const uint32_t bits = cb[4] | cb[5] << 8 | cb[6] << 16 | (uint32_t)cb[7] << 24;
++					uint8_t alpha[8] = {};
++					uint64_t abits = 0;
++					if (format == 15)
++					{
++						alpha[0] = src[0]; alpha[1] = src[1];
++						const int n = alpha[0] > alpha[1] ? 7 : 5;
++						for (int k = 1; k < n; k++) alpha[k + 1] = uint8_t(((n - k) * alpha[0] + k * alpha[1]) / n);
++						if (n == 5) { alpha[6] = 0; alpha[7] = 255; }
++						for (int k = 0; k < 6; k++) abits |= (uint64_t)src[2 + k] << (8 * k);
++					}
++					for (int i = 0; i < 16; i++)
++					{
++						const int x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
++						if (x >= w || y >= h) continue;
++						uint8_t* d = &out[(y * w + x) * 4];
++						memcpy(d, pal[(bits >> (2 * i)) & 3], 4);
++						if (format == 15) d[3] = alpha[(abits >> (3 * i)) & 7];
++						else if (format == 14) d[3] = uint8_t(((src[i / 2] >> (4 * (i & 1))) & 15) * 17);
++					}
++				}
++			return true;
++		}
++		const int bpp = (format == 2 || format == 3) ? 3 : 4;
++		const bool rgb = format == 0 || format == 2;
++		for (int i = 0; i < w * h; i++)
++		{
++			const uint8_t* p = src + i * bpp;
++			out[i * 4] = p[rgb ? 2 : 0];
++			out[i * 4 + 1] = p[1];
++			out[i * 4 + 2] = p[rgb ? 0 : 2];
++			out[i * 4 + 3] = bpp == 4 ? p[3] : 255;
++		}
++		return true;
++	}
++
++	// the value after a key in a VMT, "" when it is not there
++	static FString SrcKey(const FString& text, const char* key)
++	{
++		FString low = text;
++		low.ToLower();
++		FStringf quoted("%s", key);
++		const long n = (long)text.Len();
++		const char* c = text.GetChars();
++		for (long at = low.IndexOf(quoted.GetChars()); at >= 0; at = low.IndexOf(quoted.GetChars(), at + 1))
++		{
++			long i = at + (long)quoted.Len();
++			if (i >= n || !(c[i] == '"' || c[i] == ' ' || c[i] == '\t')) continue;	// a longer key
++			if (c[i] == '"') i++;
++			while (i < n && (c[i] == ' ' || c[i] == '\t')) i++;
++			const bool q = i < n && c[i] == '"';
++			if (q) i++;
++			long end = i;
++			while (end < n && c[end] != '"' && c[end] != '\r' && c[end] != '\n' && (q || (c[end] != ' ' && c[end] != '\t'))) end++;
++			return text.Mid(i, end - i);
++		}
++		return FString();
++	}
++
++	// packs are zipped with any folders on top, so files are found by what follows "materials/"
++	static int SrcMaterialFile(const FString& name)
++	{
++		static TMap<FString, int> files;
++		static int entries = -1;
++		if (entries != fileSystem.GetNumEntries())
++		{
++			entries = fileSystem.GetNumEntries();
++			files.Clear();
++			for (int i = 0; i < entries; i++)
++			{
++				const char* full = fileSystem.GetFileFullName(i);
++				if (!full) continue;
++				FString low = full;
++				low.ToLower();
++				const long at = low.LastIndexOf("materials/");
++				if (at >= 0) files[low.Mid(at + 10)] = i;
++			}
++		}
++		FString key = name;
++		key.ToLower();
++		key.Substitute("\\", "/");
++		auto found = files.CheckKey(key);
++		return found ? *found : -1;
++	}
++
++	struct SrcMat { FGameTexture* tex = nullptr; int w = 1, h = 1; bool holes = false; };
++
++	static SrcMat SrcMaterial(int vmt)
++	{
++		static TMap<int, SrcMat> cache;
++		static int entries = -1;
++		if (entries != fileSystem.GetNumEntries()) { entries = fileSystem.GetNumEntries(); cache.Clear(); }
++		if (auto old = cache.CheckKey(vmt)) return *old;
++
++		SrcMat out;
++		TArray<uint8_t> raw;
++		if (ReadWhole(vmt, raw))
++		{
++			FString text((const char*)raw.Data(), raw.Size());
++			// glass, lens overlays and hidden watch parts: left out until translucency is done
++			const FString alpha = SrcKey(text, "$alpha");
++			const bool faint = !SrcKey(text, "$translucent").Compare("1") && alpha.IsNotEmpty() && atof(alpha.GetChars()) < 0.5;
++			FString base = SrcKey(text, "$basetexture");
++			TArray<uint8_t> vtf, pixels;
++			int w = 0, h = 0;
++			if (!faint && base.IsNotEmpty() && SrcKey(text, "$additive").Compare("1")
++				&& ReadWhole(SrcMaterialFile(base + ".vtf"), vtf) && SrcVTF(vtf, pixels, w, h))
++			{
++				float tint[3] = { 1, 1, 1 };
++				FString color = SrcKey(text, "$color2");
++				if (color.IsEmpty()) color = SrcKey(text, "$color");
++				if (color.IsNotEmpty() && sscanf(color.GetChars(), " [ %f %f %f", &tint[0], &tint[1], &tint[2]) != 3)
++					tint[0] = tint[1] = tint[2] = 1;
++				// elsewhere alpha is a shine mask, so only an alpha test cuts holes
++				const bool holes = !SrcKey(text, "$alphatest").Compare("1");
++				for (int i = 0; i < w * h; i++)
++				{
++					for (int k = 0; k < 3; k++) pixels[i * 4 + k] = (uint8_t)clamp(int(pixels[i * 4 + k] * tint[2 - k]), 0, 255);
++					pixels[i * 4 + 3] = holes && pixels[i * 4 + 3] < 128 ? 0 : 255;
++				}
++				FStringf name("CSSRC:%d", vmt);
++				auto game = MakeGameTexture(new FImageTexture(new FSourceImage(std::move(pixels), w, h, holes)), name.GetChars(), ETextureType::Override);
++				TexMan.AddGameTexture(game, false);
++				out = { game, w, h, holes };
++			}
++		}
++		cache.Insert(vmt, out);
++		return out;
++	}
++
++	// ---------------- geometry ----------------
++
++	void LoadSourceGeometry()
++	{
++		Reader r{ File.Data(), File.Size() };
++		TArray<uint8_t> vvd, vtx;
++		if (!ReadWhole(SrcSibling(mFileName, ".vvd"), vvd)) return;
++		int lump = SrcSibling(mFileName, ".dx90.vtx");
++		if (lump < 0) lump = SrcSibling(mFileName, ".dx80.vtx");
++		if (lump < 0) lump = SrcSibling(mFileName, ".vtx");
++		if (!ReadWhole(lump, vtx)) { Printf("CS:S model %s: no .vtx beside it\n", mFileName.GetChars()); return; }
++		Reader v{ vvd.Data(), vvd.Size() };
++		Reader x{ vtx.Data(), vtx.Size() };
++		if (vvd.Size() < 64 || memcmp(vvd.Data(), "IDSV", 4) || vtx.Size() < 36 || x.I32(0) != 7) return;
++
++		// where each LOD 0 vertex sits in the .vvd
++		TArray<int64_t> source;
++		const int numfix = v.I32(48), fixstart = v.I32(52), vertstart = v.I32(56);
++		if (numfix > 0)
++		{
++			for (int i = 0; i < numfix && v.Has(fixstart + i * 12, 12); i++)
++			{
++				const int first = v.I32(fixstart + i * 12 + 4), count = v.I32(fixstart + i * 12 + 8);
++				for (int k = 0; k < count && source.Size() < 1000000; k++) source.Push(vertstart + (int64_t)(first + k) * 48);
++			}
++		}
++		else
++		{
++			const int count = clamp(v.I32(16), 0, 1000000);
++			for (int k = 0; k < count; k++) source.Push(vertstart + (int64_t)k * 48);
++		}
++
++		// materials: folders from $cdmaterials, names from the texture table
++		const int numtex = clamp(r.I32(204), 0, 512), texindex = r.I32(208);
++		const int numdirs = clamp(r.I32(212), 0, 32), dirindex = r.I32(216);
++		struct Tex { SrcMat mat; bool hand = false; };
++		TArray<Tex> textures;
++		textures.Resize(numtex);
++		for (int i = 0; i < numtex; i++)
++		{
++			const int64_t at = texindex + i * 64;
++			FString name = SrcString(r, at + r.I32(at));
++			for (int d = 0; d < numdirs; d++)
++			{
++				const int vmt = SrcMaterialFile(SrcString(r, r.I32(dirindex + d * 4)) + name + ".vmt");
++				if (vmt < 0) continue;
++				textures[i].mat = SrcMaterial(vmt);
++				break;
++			}
++			name.ToLower();
++			textures[i].hand = name.IndexOf("hand") >= 0 || name.IndexOf("glove") >= 0 || name.IndexOf("sleeve") >= 0;
++		}
++
++		const int numskinref = r.I32(220), skinindex = r.I32(228);
++		const int families = clamp(r.I32(224), 1, 16);
++		const int numbodies = clamp(r.I32(232), 0, 32), bodyindex = r.I32(236);
++		const int64_t vtxbodies = x.I32(32);
++		if (x.I32(28) < numbodies) return;
++
++		TArray<unsigned int> made;	// .vvd vertex -> ours + 1
++		made.Resize(source.Size());
++		for (auto& m : made) m = 0;
++
++		for (int b = 0; b < numbodies; b++)
++		{
++			const int64_t body = bodyindex + b * 16, vbody = vtxbodies + b * 8;
++			if (r.I32(body + 4) <= 0 || x.I32(vbody) <= 0) continue;
++			const int64_t model = body + r.I32(body + 12);		// the first variant of each body part
++			const int64_t vmodel = vbody + x.I32(vbody + 4);
++			const int64_t vlod = vmodel + x.I32(vmodel + 4);	// LOD 0
++			const int nummesh = clamp(r.I32(model + 72), 0, 256);
++			const int64_t meshes = model + r.I32(model + 76);
++			const int modelfirst = r.I32(model + 84) / 48;
++			if (x.I32(vlod) < nummesh) continue;
++			const int64_t vmeshes = vlod + x.I32(vlod + 4);
++
++			for (int m = 0; m < nummesh; m++)
++			{
++				const int64_t mesh = meshes + m * 116, vmesh = vmeshes + m * 9;
++				const int ref = r.I32(mesh);
++				TArray<FGameTexture*> other;
++				int texnum = -1;
++				bool differs = false;
++				for (int family = 0; family < families; family++)
++				{
++					int t = ref;
++					if (ref >= 0 && ref < numskinref) t = r.I16(skinindex + (family * numskinref + ref) * 2);
++					FGameTexture* tex = t >= 0 && t < numtex ? textures[t].mat.tex : nullptr;
++					if (tex && texnum < 0) texnum = t;
++					if (other.Size() && tex != other[0]) differs = true;
++					other.Push(tex);
++				}
++				if (texnum < 0) continue;	// hidden in every family
++				const Tex& tx = textures[texnum];
++				FGameTexture* normal = other[0];
++				if (!differs) other.Clear();
++				const int meshfirst = modelfirst + r.I32(mesh + 12);
++				const int numgroups = clamp(x.I32(vmesh), 0, 64);
++				const int64_t groups = vmesh + x.I32(vmesh + 4);
++				const int first = Indices.Size();
++
++				for (int g = 0; g < numgroups; g++)
++				{
++					const int64_t group = groups + g * 25;
++					const int numverts = x.I32(group), numindices = x.I32(group + 8);
++					const int64_t verts = group + x.I32(group + 4), indices = group + x.I32(group + 12);
++					if (numverts <= 0 || numindices <= 0 || !x.Has(verts, (int64_t)numverts * 9) || !x.Has(indices, (int64_t)numindices * 2)) continue;
++
++					for (int i = 0; i + 2 < numindices && Indices.Size() < 3000000; i += 3)
++					{
++						unsigned int tri[3];
++						bool ok = true;
++						for (int c = 0; c < 3; c++)
++						{
++							const int local = (uint16_t)x.I16(indices + (i + c) * 2);
++							if (local >= numverts) { ok = false; break; }
++							const int global = meshfirst + (uint16_t)x.I16(verts + local * 9 + 4);
++							if (global < 0 || global >= (int)source.Size() || !v.Has(source[global], 48)) { ok = false; break; }
++							if (!made[global])
++							{
++								const int64_t s = source[global];
++								FModelVertex out = {};
++								out.Set(v.F32(s + 16), v.F32(s + 20), v.F32(s + 24), v.F32(s + 40), v.F32(s + 44));
++								out.SetNormal(v.F32(s + 28), v.F32(s + 32), v.F32(s + 36));
++								int bone[3] = {}, weight[3] = {};
++								const int count = clamp<int>(v.U8(s + 15), 1, 3);
++								int sum = 0;
++								for (int k = 0; k < count; k++)
++								{
++									bone[k] = v.U8(s + 12 + k);
++									if (bone[k] >= (int)Bones.Size()) bone[k] = 0;
++									weight[k] = clamp(int(v.F32(s + k * 4) * 255.f + 0.5f), 0, 255 - sum);
++									sum += weight[k];
++								}
++								weight[0] += 255 - sum;
++								out.SetBoneSelector(bone[0], bone[1], bone[2], 0);
++								out.SetBoneWeight(weight[0], weight[1], weight[2], 0);
++								made[global] = Verts.Push(out) + 1;
++								VertBones.Push(bone[0]);
++							}
++							tri[c] = made[global] - 1;
++						}
++						if (ok) for (int c = 0; c < 3; c++) Indices.Push(tri[c]);
++					}
++				}
++				if ((int)Indices.Size() > first)
++					Surfaces.Push({ first, (int)Indices.Size() - first, normal, false, nullptr, tx.mat.w, tx.mat.h, tx.mat.holes, tx.hand, other });
++			}
++		}
++		NumVerts = Verts.Size();
++		Printf(PRINT_LOG, "CS:S model %s: %u vertices, %u triangles, %u surfaces\n", mFileName.GetChars(), Verts.Size(), Indices.Size() / 3, Surfaces.Size());
++	}
+diff --git a/wadsrc/static/menudef.txt b/wadsrc/static/menudef.txt
+index 8b76831..9e63469 100644
+--- a/wadsrc/static/menudef.txt
++++ b/wadsrc/static/menudef.txt
+@@ -3462,6 +3462,7 @@ OptionMenu "CSModelOptions" protected
+ 	Slider "Minimum brightness",            "csmodel_light", 0, 1, 0.05, 2
+ 	Slider "Skin glow and flashes",         "csmodel_glow", 0, 1, 0.1, 1
+ 	Option "Auto pick by weapon name",      "csmodel_auto", "OnOff"
++	Slider "CS:S hand and watch skin",      "csmodel_skin", 0, 3, 1, 0
+ 	StaticText " "
+ 	StaticText "Enemies (needs a player model)", 1
+ 	Option "CS player in third person/top down", "csmodel_player_auto", "OnOff"
