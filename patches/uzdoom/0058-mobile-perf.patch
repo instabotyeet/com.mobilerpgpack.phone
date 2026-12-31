@@ -1,0 +1,192 @@
+diff --git a/src/common/rendering/gl/gl_renderstate.cpp b/src/common/rendering/gl/gl_renderstate.cpp
+index b88e640..8aca1f0 100644
+--- a/src/common/rendering/gl/gl_renderstate.cpp
++++ b/src/common/rendering/gl/gl_renderstate.cpp
+@@ -149,6 +149,14 @@ CVAR(Color, r_puddle_color, 0x1c2a38, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ 
+ static void LauncherPuddleUniforms(float a[4], float b[4], float c[4])
+ {
++	// worked out once per frame: ApplyShader runs for every batch and draw
++	static unsigned long long cachedTime = ~0ull;
++	static float ca[4], cb[4], cc[4];
++	if (cachedTime == (unsigned long long)screen->FrameTime)
++	{
++		for (int i = 0; i < 4; i++) { a[i] = ca[i]; b[i] = cb[i]; c[i] = cc[i]; }
++		return;
++	}
+ 	const PalEntry tint((uint32_t)r_puddle_color);
+ 	a[0] = 1.f;
+ 	a[1] = clamp<float>(r_puddle_amount, 0.f, 1.f);
+@@ -162,6 +170,8 @@ static void LauncherPuddleUniforms(float a[4], float b[4], float c[4])
+ 	c[1] = clamp<float>(r_puddle_edge, 0.005f, 0.3f);
+ 	c[2] = clamp<float>(r_puddle_wet, 0.f, 1.f);
+ 	c[3] = 0.f;
++	cachedTime = (unsigned long long)screen->FrameTime;
++	for (int i = 0; i < 4; i++) { ca[i] = a[i]; cb[i] = b[i]; cc[i] = c[i]; }
+ }
+ 
+ // Auto neon: strongly coloured, bright parts of a texture shine on their own.
+@@ -264,6 +274,14 @@ static void LauncherNeonUniforms(float a[4], float b[4], int kind, bool bright)
+ 
+ static void LauncherMistUniforms(float a[4], float b[4], float c[4], float d[4], float e[4])
+ {
++	// sin, cos and fmod only once per frame, not once per draw batch
++	static unsigned long long cachedTime = ~0ull;
++	static float ca[4], cb[4], cc[4], cd[4], ce[4];
++	if (cachedTime == (unsigned long long)screen->FrameTime)
++	{
++		for (int i = 0; i < 4; i++) { a[i] = ca[i]; b[i] = cb[i]; c[i] = cc[i]; d[i] = cd[i]; e[i] = ce[i]; }
++		return;
++	}
+ 	const PalEntry tint((uint32_t)r_mist_color);
+ 	const double seconds = (double)screen->FrameTime / 1000.;
+ 	const double angle = r_mist_wind * 0.017453292519943295;
+@@ -293,10 +311,19 @@ static void LauncherMistUniforms(float a[4], float b[4], float c[4], float d[4],
+ 	e[1] = (float)fmod(seconds * clamp<float>(r_mist_speed, 0.f, 8.f) * 7., 25600.);
+ 	e[2] = 0.f;
+ 	e[3] = 0.f;
++	cachedTime = (unsigned long long)screen->FrameTime;
++	for (int i = 0; i < 4; i++) { ca[i] = a[i]; cb[i] = b[i]; cc[i] = c[i]; cd[i] = d[i]; ce[i] = e[i]; }
+ }
+ 
+ void LauncherEnvUniforms(float a[4], float b[4], float c[4], float d[4])
+ {
++	static unsigned long long cachedTime = ~0ull;
++	static float ca[4], cb[4], cc[4], cd[4];
++	if (cachedTime == (unsigned long long)screen->FrameTime)
++	{
++		for (int i = 0; i < 4; i++) { a[i] = ca[i]; b[i] = cb[i]; c[i] = cc[i]; d[i] = cd[i]; }
++		return;
++	}
+ 	const PalEntry tint((uint32_t)r_env_color);
+ 	a[0] = r_env ? clamp<float>(r_env_strength, 0.f, 3.f) : 0.f;
+ 	a[1] = (float)clamp<int>(r_env_type, 0, 3);
+@@ -315,6 +342,8 @@ void LauncherEnvUniforms(float a[4], float b[4], float c[4], float d[4])
+ 	b[1] = tint.g / 255.f;
+ 	b[2] = tint.b / 255.f;
+ 	b[3] = clamp<float>(r_env_smooth, 0.f, 3.f);
++	cachedTime = (unsigned long long)screen->FrameTime;
++	for (int i = 0; i < 4; i++) { ca[i] = a[i]; cb[i] = b[i]; cc[i] = c[i]; cd[i] = d[i]; }
+ }
+ 
+ // Android launcher: the realism shader (main.fp), OpenGL renderer. Works with and without PBR maps.
+@@ -465,6 +494,14 @@ CCMD(r_real_preset)
+ // uReal[0..9], ten vec4
+ static void LauncherRealUniforms(float u[10][4])
+ {
++	// plain settings copied into ten vectors: computed once per frame, not for every batch
++	static unsigned long long cachedTime = ~0ull;
++	static float cu[10][4];
++	if (cachedTime == (unsigned long long)screen->FrameTime)
++	{
++		for (int i = 0; i < 10; i++) for (int j = 0; j < 4; j++) u[i][j] = cu[i][j];
++		return;
++	}
+ 	u[0][0] = clamp<float>(r_real_shine, 0.0f, 4.0f);
+ 	u[0][1] = clamp<float>(r_real_rough, 0.08f, 1.0f);
+ 	u[0][2] = clamp<float>(r_real_bump, 0.0f, 6.0f);
+@@ -505,6 +542,8 @@ static void LauncherRealUniforms(float u[10][4])
+ 	u[1][0] = tint.r / 255.f;
+ 	u[1][1] = tint.g / 255.f;
+ 	u[1][2] = tint.b / 255.f;
++	cachedTime = (unsigned long long)screen->FrameTime;
++	for (int i = 0; i < 10; i++) for (int j = 0; j < 4; j++) cu[i][j] = u[i][j];
+ }
+ 
+ bool FGLRenderState::ApplyShader()
+diff --git a/wadsrc/static/shaders/glsl/main.fp b/wadsrc/static/shaders/glsl/main.fp
+index b08baf0..e0a3e7f 100644
+--- a/wadsrc/static/shaders/glsl/main.fp
++++ b/wadsrc/static/shaders/glsl/main.fp
+@@ -899,6 +899,19 @@ float mistNoise(vec3 p)
+ 		mix(mix(mistHash(i + vec3(0.0, 0.0, 1.0)), mistHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(mistHash(i + vec3(0.0, 1.0, 1.0)), mistHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+ }
+ 
++// two-dimensional noise (one slice of the same hash): half the hashes of mistNoise
++float mistNoise2(vec2 p, float slice)
++{
++	vec2 i = floor(p);
++	vec2 f = fract(p);
++	f = f * f * (3.0 - 2.0 * f);
++	float a = mistHash(vec3(i.x, slice, i.y));
++	float b = mistHash(vec3(i.x + 1.0, slice, i.y));
++	float c = mistHash(vec3(i.x, slice, i.y + 1.0));
++	float d = mistHash(vec3(i.x + 1.0, slice, i.y + 1.0));
++	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
++}
++
+ float mistPuff(vec3 p)
+ {
+ 	vec3 q = vec3(p.x * uMistC.z + uMistC.x, p.y * uMistC.z * 2.0 - uMistE.y * 0.4, p.z * uMistC.z + uMistC.y);
+@@ -924,7 +937,9 @@ vec4 applyMist(vec4 color)
+ 	vec3 dir = ray / max(dist, 1.0);
+ 
+ 	// in the air: more with distance, in slow big clouds
+-	float thick = (far - begin) * uMistA.x * 0.0005 * mistPuff(cam + dir * (begin + (far - begin) * 0.6));
++	// (only the top quality pays for the second octave; the soft air fog looks the same without it)
++	vec3 airAt = cam + dir * (begin + (far - begin) * 0.6);
++	float thick = (far - begin) * uMistA.x * 0.0005 * (uMistE.x > 7.5 ? mistPuff(airAt) : mistPuffFloor(airAt));
+ 
+ 	// on the floor: walk the part of the view ray that is inside the layer
+ 	float top = uMistD.y + uMistA.z * 3.0;
+@@ -947,6 +962,7 @@ vec4 applyMist(vec4 color)
+ 			float d = exp(-max(p.y - uMistD.y, 0.0) / uMistA.z) * mistPuffFloor(p);
+ 			if (uMistD.w > 0.0) d *= smoothstep(uMistD.w * 0.35, uMistD.w, distance(p.xz, uMistD.xz));
+ 			sum += d;
++			if (sum * stride * uMistA.y * 0.006 > 3.0) break;	// already opaque: more steps change nothing
+ 		}
+ 		thick += sum * stride * uMistA.y * 0.006;
+ 	}
+@@ -995,9 +1011,9 @@ vec4 applyNeon(vec4 color, Material material)
+ 	// a soft glow spilling from the shining parts onto what is next to them
+ 	if (uNeonA.w > 0.0)
+ 	{
+-		vec3 soft = texture(tex, vTexCoord.st, 2.5).rgb;
+-		float spill = neonShine(soft * 1.15);
+-		color.rgb += neonTurn(soft) * spill * uNeonA.w * uNeonA.x * (1.0 - mask) * 0.6;
++		// the wide look of "around" already gives a soft halo: no extra texture read
++		float spill = neonShine(around * 1.15);
++		color.rgb += neonTurn(around) * spill * uNeonA.w * uNeonA.x * (1.0 - mask) * 0.6;
+ 	}
+ 	return color;
+ }
+@@ -1038,7 +1054,7 @@ vec4 applyOutline(vec4 color)
+ vec4 applyPuddle(vec4 color)
+ {
+ 	vec2 at = pixelpos.xz;
+-	float n = mistNoise(vec3(at * uPudA.z / 110.0, 0.5)) * 0.72 + mistNoise(vec3(at * uPudA.z / 37.0, 7.5)) * 0.28;
++	float n = mistNoise2(at * uPudA.z / 110.0, 0.5) * 0.72 + mistNoise2(at * uPudA.z / 37.0, 7.5) * 0.28;
+ 	float level = mix(0.82, 0.18, uPudA.y);
+ 	float water = uPudA.y <= 0.0 ? 0.0 : smoothstep(level - uPudC.y, level + uPudC.y, n);
+ 
+@@ -1074,25 +1090,17 @@ vec4 applyPuddle(vec4 color)
+ // uRealH: darkness, keep bright rooms, cold shadows, light around the player
+ // uRealI: size of that light, metallic, specular, 1 on surfaces and 0 on sprites
+ // uRealJ: how flat water lies, joints break the reflection, smoothness of the shape, big block shape
++// one filtered read at the chosen mip. The old four-tap blend built the same bilinear height by hand
++// at four times the texture reads; this shader runs on every wall pixel, so that mattered.
+ float glossHeight(vec2 uv, float lod)
+ {
+-	vec2 size = vec2(textureSize(tex, int(lod)));
+-	vec2 p = uv * size - 0.5;
+-	vec2 f = fract(p);
+-	f = f * f * (3.0 - 2.0 * f);	// no creases at the texel edges
+-	vec2 base = (floor(p) + 0.5) / size;
+-	vec2 one = 1.0 / size;
+-	const vec3 W = vec3(0.299, 0.587, 0.114);
+-	float a = dot(textureLod(tex, base, lod).rgb, W);
+-	float b = dot(textureLod(tex, base + vec2(one.x, 0.0), lod).rgb, W);
+-	float c = dot(textureLod(tex, base + vec2(0.0, one.y), lod).rgb, W);
+-	float d = dot(textureLod(tex, base + one, lod).rgb, W);
+-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
++	return dot(textureLod(tex, uv, lod).rgb, vec3(0.299, 0.587, 0.114));
+ }
+ 
+ vec2 glossSlope(vec2 uv, float lod)
+ {
+-	vec2 d = 1.0 / vec2(textureSize(tex, int(lod)));
++	// one texel at this mip, in texture coordinates
++	vec2 d = exp2(lod) / vec2(textureSize(tex, 0));
+ 	return vec2(glossHeight(uv + vec2(d.x, 0.0), lod) - glossHeight(uv - vec2(d.x, 0.0), lod),
+ 		glossHeight(uv + vec2(0.0, d.y), lod) - glossHeight(uv - vec2(0.0, d.y), lod));
+ }
