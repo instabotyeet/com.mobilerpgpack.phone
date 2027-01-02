@@ -1,0 +1,49 @@
+diff --git a/src/common/textures/image.cpp b/src/common/textures/image.cpp
+index b9025a0..ddb04b4 100644
+--- a/src/common/textures/image.cpp
++++ b/src/common/textures/image.cpp
+@@ -624,17 +624,17 @@ FImageSource* DDSImage_TryMake(FileReader& fr, int lumpnum, bool* hasExtraInfo);
+ FImageSource * FImageSource::GetImage(int lumpnum, bool isflat)
+ {
+ 	static TexCreateInfo CreateInfo[] = {
+-		//{ IMGZImage_TryCreate,			false },
++		{ IMGZImage_TryCreate,			false },
+ 		{ PNGImage_TryCreate,			false },
+ 		{ DDSImage_TryCreate,			false },
+-		//{ PCXImage_TryCreate,			false },
+-		//{ StbImage_TryCreate,			false },
++		{ PCXImage_TryCreate,			false },
++		{ StbImage_TryCreate,			false },
+ 		{ QOIImage_TryCreate, 			false },
+ 		{ WebPImage_TryCreate,			false },
+ 		{ TGAImage_TryCreate,			false },
+-		//{ AnmImage_TryCreate,			false },
++		{ AnmImage_TryCreate,			false },
+ 		{ StartupPageImage_TryCreate,	false },
+-		//{ RawPageImage_TryCreate,		false },
++		{ RawPageImage_TryCreate,		false },
+ 		{ FlatImage_TryCreate,			true },	// flat detection is not reliable, so only consider this for real flats.
+ 		{ PatchImage_TryCreate,			false },
+ 		{ EmptyImage_TryCreate,			false },
+diff --git a/src/common/textures/texturemanager.cpp b/src/common/textures/texturemanager.cpp
+index d8987e8..068b087 100644
+--- a/src/common/textures/texturemanager.cpp
++++ b/src/common/textures/texturemanager.cpp
+@@ -181,7 +181,7 @@ CVAR(Bool, r_texscancache, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ namespace
+ {
+ 	constexpr uint32_t ScanCacheMagic = 0x58545A55;	// "UZTX"
+-	constexpr uint32_t ScanCacheVersion = 1;
++	constexpr uint32_t ScanCacheVersion = 2;	// 2: JPG and the other image formats load again
+ 	constexpr size_t ScanCacheMaxHeader = 64 * 1024;
+ 	constexpr double ScanCacheMinScanMs = 100;		// (scans faster than this are not worth a file)
+ 
+@@ -414,7 +414,7 @@ namespace
+ namespace
+ {
+ 	constexpr uint32_t HeaderCacheMagic = 0x48495A55;	// "UZIH"
+-	constexpr uint32_t HeaderCacheVersion = 1;
++	constexpr uint32_t HeaderCacheVersion = 2;
+ 
+ 	struct HeaderCacheEntry
+ 	{
