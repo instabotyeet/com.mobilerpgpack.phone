@@ -1,10 +1,8 @@
 package com.mobilerpgpack.phone.launcher
 
-import androidx.compose.foundation.horizontalScroll
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -16,16 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -53,21 +46,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.io.File
 
 private val accent = Color(0xFFE04432)
 private val panel = Color(0xFF171A1F)
-private val row = Color(0xFF22262D)
 private val secondary = Color(0xFF9DA3AA)
 
 @Composable
-internal fun Window(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Window(
+    title: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    content: @Composable ColumnScope.() -> Unit
+) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = modifier
                 .padding(14.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(panel)
@@ -93,142 +87,6 @@ internal fun AccentButton(text: String, modifier: Modifier = Modifier, onClick: 
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
     ) { Text(text, fontWeight = FontWeight.Bold) }
-}
-
-@Composable
-internal fun ModsDialog(mods: List<String>, onChange: (List<String>) -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val currentMods = androidx.compose.runtime.rememberUpdatedState(mods)
-    var showGenerator by remember { mutableStateOf(false) }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
-            val (paths, skipped) = withContext(Dispatchers.IO) { ModStore.resolve(context, uris) }
-            // added after the mods already there; one picked again is not listed twice
-            onChange((currentMods.value + paths).distinct())
-            if (skipped > 0) {
-                Toast.makeText(context, "$skipped file(s) skipped: not a mod or unreadable", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    var presets by remember { mutableStateOf(emptyMap<String, List<String>>()) }
-    var presetName by remember { mutableStateOf("") }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        presets = withContext(Dispatchers.IO) { ModPresets.load() }
-    }
-    fun storePresets(changed: Map<String, List<String>>) {
-        presets = changed.toSortedMap(String.CASE_INSENSITIVE_ORDER)
-        ModPresets.save(presets)
-    }
-
-    val listState = rememberLazyListState()
-    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        onChange(currentMods.value.toMutableList().apply { add(to.index, removeAt(from.index)) })
-    }
-
-    Window("MODS (${mods.size})", onClose) {
-        if (presets.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                presets.forEach { (name, order) ->
-                    OutlinedButton(
-                        onClick = {
-                            onChange(order)
-                            presetName = name
-                        },
-                        shape = RoundedCornerShape(10.dp)
-                    ) { Text("$name (${order.size})", color = Color.White, fontSize = 12.sp) }
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            androidx.compose.material3.OutlinedTextField(
-                value = presetName,
-                onValueChange = { presetName = it },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text("Preset name", fontSize = 11.sp) },
-                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp)
-            )
-            val name = presetName.trim()
-            TextButton(
-                enabled = name.isNotEmpty() && mods.isNotEmpty(),
-                onClick = { storePresets(presets + (name to mods)) }
-            ) { Text("SAVE", color = accent, fontSize = 11.sp) }
-            TextButton(
-                enabled = presets.containsKey(name),
-                onClick = { storePresets(presets - name) }
-            ) { Text("DELETE", color = secondary, fontSize = 11.sp) }
-        }
-        if (mods.isEmpty()) {
-            Column(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("No mods yet.", color = secondary)
-            }
-        } else {
-            Text("Drag the grip to reorder. Lower in the list wins.", color = secondary, fontSize = 11.sp)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                itemsIndexed(mods, key = { _, path -> path }) { index, path ->
-                    ReorderableItem(reorderState, key = path) { dragging ->
-                        val file = remember(path) { File(path) }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (dragging) Color(0xFF76271F) else row)
-                                .padding(start = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${index + 1}", color = accent, fontWeight = FontWeight.Bold)
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                Text(file.name, color = Color.White, fontSize = 13.sp, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                                if (!file.exists()) Text("File not found", color = accent, fontSize = 10.sp)
-                            }
-                            TextButton(onClick = { onChange(currentMods.value - path) }) {
-                                Text("REMOVE", color = accent, fontSize = 11.sp)
-                            }
-                            Text(
-                                "⠿",
-                                modifier = Modifier.draggableHandle().padding(horizontal = 12.dp, vertical = 8.dp),
-                                color = Color(0xFFD5DCE4),
-                                fontSize = 25.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        OutlinedButton(
-            onClick = { showGenerator = true },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp)
-        ) { Text("PBR GENERATOR", color = accent, fontWeight = FontWeight.Bold) }
-        if (showGenerator) {
-            PbrDialog(mods, onMade = { onChange((currentMods.value - it) + it) }) { showGenerator = false }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (mods.isNotEmpty()) {
-                OutlinedButton(onClick = { onChange(emptyList()) }, shape = RoundedCornerShape(10.dp)) {
-                    Text("REMOVE ALL", color = accent)
-                }
-            }
-            AccentButton("+ ADD MODS", Modifier.weight(1f)) { picker.launch(arrayOf("*/*")) }
-        }
-    }
 }
 
 @Composable
