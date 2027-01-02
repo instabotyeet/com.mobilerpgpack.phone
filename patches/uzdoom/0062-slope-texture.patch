@@ -1,0 +1,204 @@
+diff --git a/src/rendering/hwrenderer/hw_vertexbuilder.cpp b/src/rendering/hwrenderer/hw_vertexbuilder.cpp
+index 92002d1..49028c9 100644
+--- a/src/rendering/hwrenderer/hw_vertexbuilder.cpp
++++ b/src/rendering/hwrenderer/hw_vertexbuilder.cpp
+@@ -20,6 +20,136 @@
+ #include "flatvertices.h"
+ #include "earcut.hpp"
+ #include "v_video.h"
++#include "c_cvars.h"
++
++//=============================================================================
++//
++// Android launcher: slope-correct flat mapping.
++//
++// A flat is projected straight down, so on a steep slope (vaults, ramps) its
++// picture is pulled out along the slope and breaks at every crease. Here each
++// sloped plane gets its own 2D mapping with true in-plane distances, unfolded
++// from the neighbouring plane it shares an edge with, so the picture carries on
++// across the crease. Flat planes keep the normal world mapping. Takes effect
++// when a level is loaded.
++//
++//=============================================================================
++CVAR(Bool, r_slopeuv, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
++
++namespace
++{
++	struct FSlopeUV { double a, b, c, d, tx, ty; };	// X = a*x + b*y + tx, Y = c*x + d*y + ty
++	TMap<const secplane_t*, FSlopeUV> SlopeUVs;
++
++	DVector2 SlopeMap(const FSlopeUV& m, const DVector2& p)
++	{
++		return DVector2(m.a * p.X + m.b * p.Y + m.tx, m.c * p.X + m.d * p.Y + m.ty);
++	}
++
++	DVector2 Gradient(const secplane_t& plane)
++	{
++		const DVector3 n = plane.Normal();
++		if (fabs(n.Z) < 0.05) return DVector2(0, 0);	// near vertical: leave alone
++		return DVector2(-n.X / n.Z, -n.Y / n.Z);
++	}
++
++	bool IsSloped(const secplane_t& plane)
++	{
++		return Gradient(plane).Length() >= 0.2;	// below this the stretch is under 2%
++	}
++
++	// distances in the plane, for a step in map coordinates
++	FSlopeUV Stretch(const secplane_t& plane)
++	{
++		FSlopeUV m = { 1, 0, 0, 1, 0, 0 };
++		const DVector2 g = Gradient(plane);
++		const double len = g.Length();
++		if (len < 1e-6) return m;
++		const DVector2 u = g / len;
++		const double k = sqrt(1 + len * len) - 1;
++		m.a += k * u.X * u.X; m.b = m.c = k * u.X * u.Y; m.d += k * u.Y * u.Y;
++		return m;
++	}
++
++	bool SameLook(sector_t* a, sector_t* b, int pos)
++	{
++		return a->GetTexture(pos) == b->GetTexture(pos) && a->GetAngle(pos) == b->GetAngle(pos) &&
++			a->GetXScale(pos) == b->GetXScale(pos) && a->GetYScale(pos) == b->GetYScale(pos) &&
++			a->GetXOffset(pos) == b->GetXOffset(pos) && a->GetYOffset(pos) == b->GetYOffset(pos);
++	}
++
++	void BuildSlopeUVs(TArray<sector_t>& sectors)
++	{
++		SlopeUVs.Clear();
++		if (!r_slopeuv) return;
++
++		for (int pos = sector_t::floor; pos <= sector_t::ceiling; pos++)
++		{
++			TArray<uint8_t> done(sectors.Size(), true);
++			TArray<FSlopeUV> maps(sectors.Size(), true);
++			TArray<int> queue;
++			for (unsigned i = 0; i < sectors.Size(); i++)
++			{
++				done[i] = !IsSloped(sectors[i].GetSecPlane(pos));
++				maps[i] = { 1, 0, 0, 1, 0, 0 };
++				if (done[i]) queue.Push(i);
++			}
++			unsigned head = 0, next = 0;
++			while (true)
++			{
++				while (head < queue.Size())
++				{
++					sector_t* from = &sectors[queue[head++]];
++					for (auto line : from->Lines)
++					{
++						sector_t* to = line->frontsector == from ? line->backsector : line->frontsector;
++						if (to == nullptr || to == from || done[to->Index()] || !SameLook(from, to, pos)) continue;
++
++						const DVector2 p0 = line->v1->fPos(), p1 = line->v2->fPos();
++						const secplane_t& fp = from->GetSecPlane(pos);
++						const secplane_t& tp = to->GetSecPlane(pos);
++						if (fabs(fp.ZatPoint(p0) - tp.ZatPoint(p0)) > 1 || fabs(fp.ZatPoint(p1) - tp.ZatPoint(p1)) > 1) continue;	// a step, not a crease
++
++						const FSlopeUV& f = maps[from->Index()];
++						FSlopeUV s = Stretch(tp);
++						const DVector2 want = SlopeMap(f, p1) - SlopeMap(f, p0);
++						const DVector2 have = SlopeMap(s, p1) - SlopeMap(s, p0);
++						const double n = want.Length() * have.Length();
++						if (n < 1e-6) continue;
++						// turn the stretched plane so that the shared edge lies on the neighbour's
++						const double cs = (have.X * want.X + have.Y * want.Y) / n;
++						const double sn = (have.X * want.Y - have.Y * want.X) / n;
++						FSlopeUV m = { cs * s.a - sn * s.c, cs * s.b - sn * s.d, sn * s.a + cs * s.c, sn * s.b + cs * s.d, 0, 0 };
++						const DVector2 shift = SlopeMap(f, p0) - SlopeMap(m, p0);
++						m.tx = shift.X; m.ty = shift.Y;
++
++						maps[to->Index()] = m;
++						done[to->Index()] = true;
++						queue.Push(to->Index());
++					}
++				}
++				// sloped planes with no flat neighbour to start from
++				while (next < sectors.Size() && done[next]) next++;
++				if (next == sectors.Size()) break;
++				maps[next] = Stretch(sectors[next].GetSecPlane(pos));
++				done[next] = true;
++				queue.Push(next);
++			}
++			for (unsigned i = 0; i < sectors.Size(); i++)
++			{
++				if (IsSloped(sectors[i].GetSecPlane(pos))) SlopeUVs.Insert(&sectors[i].GetSecPlane(pos), maps[i]);
++			}
++		}
++	}
++}
++
++void hw_SetFlatUV(FFlatVertex& ffv, const vertex_t* vt, const secplane_t& plane)
++{
++	DVector2 p(vt->fX(), vt->fY());
++	if (auto m = SlopeUVs.CheckKey(&plane)) p = SlopeMap(*m, p);
++	ffv.u = float(p.X / 64.);
++	ffv.v = -float(p.Y / 64.);
++}
+ 
+ //=============================================================================
+ //
+@@ -173,8 +303,7 @@ static void SetFlatVertex(FFlatVertex& ffv, vertex_t* vt, const secplane_t& plan
+ 	ffv.x = (float)vt->fX();
+ 	ffv.y = (float)vt->fY();
+ 	ffv.z = (float)plane.ZatPoint(vt);
+-	ffv.u = (float)vt->fX() / 64.f;
+-	ffv.v = -(float)vt->fY() / 64.f;
++	hw_SetFlatUV(ffv, vt, plane);
+ 	ffv.lindex = -1.0f;
+ }
+ 
+@@ -183,8 +312,7 @@ static void SetFlatVertex(FFlatVertex& ffv, vertex_t* vt, const secplane_t& plan
+ 	ffv.x = (float)vt->fX();
+ 	ffv.y = (float)vt->fY();
+ 	ffv.z = (float)plane.ZatPoint(vt);
+-	ffv.u = (float)vt->fX() / 64.f;
+-	ffv.v = -(float)vt->fY() / 64.f;
++	hw_SetFlatUV(ffv, vt, plane);
+ 	ffv.lu = llu;
+ 	ffv.lv = llv;
+ 	ffv.lindex = (float)llindex;
+@@ -349,6 +477,7 @@ static int CreateIndexedVertices(FFlatVertexBuffer* fvb, int h, sector_t* sec, c
+ static void CreateIndexedFlatVertices(FFlatVertexBuffer* fvb, TArray<sector_t>& sectors)
+ {
+ 	auto verts = BuildVertices(sectors);
++	BuildSlopeUVs(sectors);
+ 
+ 	int i = 0;
+ 	/*
+diff --git a/src/rendering/hwrenderer/hw_vertexbuilder.h b/src/rendering/hwrenderer/hw_vertexbuilder.h
+index d0603f0..8d7f5b1 100644
+--- a/src/rendering/hwrenderer/hw_vertexbuilder.h
++++ b/src/rendering/hwrenderer/hw_vertexbuilder.h
+@@ -87,3 +87,8 @@ VertexContainers BuildVertices(TArray<sector_t> &sectors);
+ class FFlatVertexBuffer;
+ void CheckUpdate(FFlatVertexBuffer* fvb, sector_t* sector);
+ void CreateVBO(FFlatVertexBuffer* fvb, TArray<sector_t>& sectors);
++
++struct FFlatVertex;
++struct vertex_t;
++struct secplane_t;
++void hw_SetFlatUV(FFlatVertex& ffv, const vertex_t* vt, const secplane_t& plane);
+diff --git a/src/rendering/hwrenderer/scene/hw_renderhacks.cpp b/src/rendering/hwrenderer/scene/hw_renderhacks.cpp
+index 99feb5c..38f9d88 100644
+--- a/src/rendering/hwrenderer/scene/hw_renderhacks.cpp
++++ b/src/rendering/hwrenderer/scene/hw_renderhacks.cpp
+@@ -32,6 +32,7 @@
+ #include "hwrenderer/scene/hw_portal.h"
+ #include "hw_fakeflat.h"
+ #include "hw_walldispatcher.h"
++#include "hw_vertexbuilder.h"
+ 
+ //==========================================================================
+ //
+@@ -139,8 +140,7 @@ int HWDrawInfo::CreateOtherPlaneVertices(subsector_t *sub, const secplane_t *pla
+ 		ptr->x = vt->fX();
+ 		ptr->z = plane->ZatPoint(vt);
+ 		ptr->y = vt->fY();
+-		ptr->u = vt->fX() / 64.f;
+-		ptr->v = -vt->fY() / 64.f;
++		hw_SetFlatUV(*ptr, vt, *plane);
+ 		ptr++;
+ 	}
+ 	return alloc.second;
