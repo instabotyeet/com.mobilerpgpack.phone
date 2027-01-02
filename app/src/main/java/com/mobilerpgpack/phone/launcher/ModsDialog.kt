@@ -6,6 +6,7 @@ import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +19,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -35,14 +39,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private val modAccent = Color(0xFFE04432)
 private val modRow = Color(0xFF22262D)
@@ -102,14 +111,7 @@ private fun ColumnScope.ModList(mods: List<String>, onChange: (List<String>) -> 
             Text("Tap ADD MODS to pick a .pk3 or .wad", color = modSecondary, fontSize = 12.sp)
         }
     } else {
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            itemsIndexed(mods, key = { _, path -> path }) { index, path ->
-                ModRow(index, path, mods, onChange)
-            }
-        }
+        ReorderList(mods, onChange)
     }
 
     Row(
@@ -135,17 +137,88 @@ private fun ColumnScope.ModList(mods: List<String>, onChange: (List<String>) -> 
     }
 }
 
+/** The mod rows. Sliding the handle of a row up or down changes the load order. */
 @Composable
-private fun ModRow(index: Int, path: String, mods: List<String>, onChange: (List<String>) -> Unit) {
+private fun ColumnScope.ReorderList(mods: List<String>, onChange: (List<String>) -> Unit) {
+    val currentMods = rememberUpdatedState(mods)
+    val currentOnChange = rememberUpdatedState(onChange)
+    val scroll = rememberScrollState()
+    var dragged by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    var viewport by remember { mutableIntStateOf(0) }
+    val gap = with(LocalDensity.current) { 4.dp.toPx() }
+
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .onSizeChanged { viewport = it.height }
+            .verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        mods.forEachIndexed { index, path ->
+            key(path) {
+                var height by remember { mutableIntStateOf(0) }
+                val handle = Modifier.pointerInput(path) {
+                    detectDragGestures(
+                        onDragStart = { dragged = path; offset = 0f },
+                        onDragEnd = { dragged = null; offset = 0f },
+                        onDragCancel = { dragged = null; offset = 0f }
+                    ) { change, amount ->
+                        change.consume()
+                        offset += amount.y
+                        val list = currentMods.value.toMutableList()
+                        val from = list.indexOf(path)
+                        val step = height + gap
+                        if (from < 0 || height == 0) return@detectDragGestures
+                        var to = from
+                        while (offset > step / 2 && to < list.lastIndex) { to++; offset -= step }
+                        while (offset < -step / 2 && to > 0) { to--; offset += step }
+                        if (to != from) {
+                            list.add(to, list.removeAt(from))
+                            currentOnChange.value(list)
+                        }
+                        // a long list follows the finger past its top and bottom
+                        val top = to * step + offset - scroll.value
+                        if (top < 0f) offset += scroll.dispatchRawDelta(-step / 4)
+                        else if (top + height > viewport) offset += scroll.dispatchRawDelta(step / 4)
+                    }
+                }
+                Box(
+                    Modifier
+                        .onSizeChanged { height = it.height }
+                        .zIndex(if (dragged == path) 1f else 0f)
+                        .graphicsLayer { translationY = if (dragged == path) offset else 0f }
+                ) {
+                    ModRow(index, path, mods, onChange, dragged == path, handle)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModRow(
+    index: Int,
+    path: String,
+    mods: List<String>,
+    onChange: (List<String>) -> Unit,
+    lifted: Boolean,
+    handle: Modifier
+) {
     val file = remember(path) { File(path) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(modRow)
-            .padding(start = 10.dp),
+            .background(if (lifted) loadedBackground else modRow),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Text(
+            "\u2261",
+            modifier = handle.padding(horizontal = 14.dp, vertical = 8.dp),
+            color = modSecondary, fontSize = 18.sp
+        )
         Text("${index + 1}", color = modAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(
